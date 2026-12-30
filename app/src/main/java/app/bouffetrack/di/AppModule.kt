@@ -5,8 +5,10 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.bouffetrack.data.local.BouffetrackDatabase
+import app.bouffetrack.data.local.dao.CoachMessageDao
 import app.bouffetrack.data.local.dao.FoodItemDao
 import app.bouffetrack.data.local.dao.MealEntryDao
+import app.bouffetrack.data.local.dao.SavedMealDao
 import app.bouffetrack.data.remote.GeminiMealPhotoAnalyzer
 import app.bouffetrack.data.remote.MealPhotoAnalyzer
 import dagger.Binds
@@ -58,6 +60,61 @@ object AppModule {
         }
     }
 
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `saved_meals` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `defaultMealType` TEXT NOT NULL,
+                    `photoPath` TEXT,
+                    `source` TEXT NOT NULL,
+                    `timesUsed` INTEGER NOT NULL,
+                    `createdAtMillis` INTEGER NOT NULL,
+                    `lastUsedMillis` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `saved_meal_items` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `savedMealId` INTEGER NOT NULL,
+                    `foodName` TEXT NOT NULL,
+                    `brand` TEXT NOT NULL,
+                    `source` TEXT NOT NULL,
+                    `quantityGrams` REAL NOT NULL,
+                    `caloriesKcal` REAL NOT NULL,
+                    `proteinGrams` REAL NOT NULL,
+                    `carbsGrams` REAL NOT NULL,
+                    `sugarsGrams` REAL NOT NULL,
+                    `fatGrams` REAL NOT NULL,
+                    `saturatedFatGrams` REAL NOT NULL,
+                    `fiberGrams` REAL NOT NULL,
+                    `saltGrams` REAL NOT NULL,
+                    `nutriScore` TEXT NOT NULL,
+                    `novaGroup` TEXT NOT NULL,
+                    FOREIGN KEY(`savedMealId`) REFERENCES `saved_meals`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_saved_meal_items_savedMealId` ON `saved_meal_items` (`savedMealId`)"
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `coach_messages` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `isFromUser` INTEGER NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `timestampMillis` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): BouffetrackDatabase =
@@ -65,13 +122,19 @@ object AppModule {
             context,
             BouffetrackDatabase::class.java,
             "bouffetrack.db"
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
     @Provides
     fun provideFoodItemDao(db: BouffetrackDatabase): FoodItemDao = db.foodItemDao()
 
     @Provides
     fun provideMealEntryDao(db: BouffetrackDatabase): MealEntryDao = db.mealEntryDao()
+
+    @Provides
+    fun provideSavedMealDao(db: BouffetrackDatabase): SavedMealDao = db.savedMealDao()
+
+    @Provides
+    fun provideCoachMessageDao(db: BouffetrackDatabase): CoachMessageDao = db.coachMessageDao()
 }
 
 @Module

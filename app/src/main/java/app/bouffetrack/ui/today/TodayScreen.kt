@@ -25,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,8 +54,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,6 +112,7 @@ fun TodayScreen(
     onOpenScanner: (date: String, mealType: MealType) -> Unit,
     onOpenPhotoAi: (date: String, mealType: MealType) -> Unit,
     onOpenHistoryTab: () -> Unit,
+    onOpenCoachChat: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,7 +120,15 @@ fun TodayScreen(
     val isToday = state.selectedDate == LocalDate.now()
     val defaultMeal = defaultMealForCurrentHour()
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
+    var saveTemplateMeal by remember { mutableStateOf<MealType?>(null) }
     var manualSceneOffset by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(state.actionFeedback) {
+        if (state.actionFeedback != null) {
+            kotlinx.coroutines.delay(2600)
+            viewModel.clearActionFeedback()
+        }
+    }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -246,7 +260,25 @@ fun TodayScreen(
             }
         }
 
-        // 2. Automatic 1-tap In-App Update Banner
+        // 2. Automatic 1-tap In-App Update Banner & Action Feedback
+        state.actionFeedback?.let { msg ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+
         state.availableUpdate?.let { release ->
             item {
                 InAppUpdateBanner(
@@ -463,7 +495,7 @@ fun TodayScreen(
             }
         }
 
-        // 5. Full-Bleed Cinematic Coach Karim Card (Dynamic Scenes + AI Advice + Scene Switcher)
+        // 5. Full-Bleed Cinematic Coach Karim Card (Tap to open Full-Screen Advice & Chat!)
         item {
             CoachKarimCinematicSection(
                 coach = state.coach,
@@ -472,6 +504,7 @@ fun TodayScreen(
                     val currentIndex = CoachScene.entries.indexOf(displayedScene)
                     manualSceneOffset = (currentIndex + 1) % CoachScene.entries.size
                 },
+                onOpenCoachChat = onOpenCoachChat,
                 onAskAi = viewModel::askCoachAiFeedback
             )
         }
@@ -516,10 +549,53 @@ fun TodayScreen(
                 mealType = mealType,
                 entries = mealEntries,
                 onAddClick = { addSheetMeal = mealType },
+                onSaveAsTemplate = { saveTemplateMeal = mealType },
                 onDuplicate = viewModel::duplicateEntryToToday,
                 onDelete = { viewModel.deleteEntry(it.id) }
             )
         }
+    }
+
+    // Dialog to save a whole meal section (e.g. "Mon petit-déjeuner habituel")
+    saveTemplateMeal?.let { mealType ->
+        val entries = state.summary.entries.filter { it.mealType == mealType }
+        var mealName by remember(mealType) { mutableStateOf("Mon ${mealType.labelFr.lowercase()}") }
+        AlertDialog(
+            onDismissRequest = { saveTemplateMeal = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Sauvegarder ce repas", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enregistre ces ${entries.size} aliment(s) ensemble pour les re-ajouter en 1 tap depuis l'Historique ou le bouton +.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = mealName,
+                        onValueChange = { mealName = it },
+                        label = { Text("Nom du repas") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.saveMealSectionAsTemplate(mealType, mealName)
+                        saveTemplateMeal = null
+                    },
+                    shape = RoundedCornerShape(100.dp)
+                ) {
+                    Text("Enregistrer", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveTemplateMeal = null }) { Text("Annuler") }
+            }
+        )
     }
 
     // Unified Add Dish Sheet (triggered by any meal '+' button)
@@ -527,12 +603,16 @@ fun TodayScreen(
         AddDishModalSheet(
             initialMealType = meal,
             recentDishes = state.recentDishes,
+            savedMeals = state.savedMeals,
             onDismiss = { addSheetMeal = null },
             onPickPhotoAi = { chosenMeal -> onOpenPhotoAi(dateStr, chosenMeal) },
             onPickBarcode = { chosenMeal -> onOpenScanner(dateStr, chosenMeal) },
             onPickManualOrSearch = { chosenMeal -> onOpenSearch(dateStr, chosenMeal) },
             onQuickAddHistoryDish = { dish, chosenMeal ->
                 viewModel.quickLogHistoryDish(dish, chosenMeal)
+            },
+            onQuickAddSavedMeal = { savedMeal, chosenMeal ->
+                viewModel.quickLogSavedMeal(savedMeal, chosenMeal)
             },
             onOpenFullHistory = onOpenHistoryTab
         )
@@ -677,6 +757,7 @@ private fun CoachKarimCinematicSection(
     coach: CoachUiState,
     scene: CoachScene,
     onCycleScene: () -> Unit,
+    onOpenCoachChat: () -> Unit,
     onAskAi: () -> Unit
 ) {
     val message = coach.aiFeedback ?: coach.instantMessage
@@ -694,8 +775,9 @@ private fun CoachKarimCinematicSection(
             eyebrow = "${scene.moodTag} · ${coach.focusBadge}",
             title = coachTitle,
             message = message,
-            height = 216.dp,
+            height = 222.dp,
             accentColor = accent,
+            modifier = Modifier.clickable(onClick = onOpenCoachChat),
             trailingTopContent = {
                 Surface(
                     onClick = onCycleScene,
@@ -729,20 +811,42 @@ private fun CoachKarimCinematicSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = Color(0x990B0E0D),
-                        shape = RoundedCornerShape(100.dp)
+                        onClick = onAskAi,
+                        enabled = !coach.isLoadingAi,
+                        color = Color(0xBB0B0E0D),
+                        shape = RoundedCornerShape(100.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
                     ) {
-                        Text(
-                            text = "${coach.streak.rankLabel} · ${coach.streak.totalLoggedDays}j",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (coach.isLoadingAi) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 2.dp,
+                                    color = VoltLime
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = VoltLime,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = "Avis rapide",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
 
                     Button(
-                        onClick = onAskAi,
-                        enabled = !coach.isLoadingAi,
+                        onClick = onOpenCoachChat,
                         shape = RoundedCornerShape(100.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = VoltLime,
@@ -751,27 +855,17 @@ private fun CoachKarimCinematicSection(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        if (coach.isLoadingAi) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = OnVoltLime
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Analyse...", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = if (coach.aiFeedback != null) "Autre conseil" else "Conseil IA",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                        Icon(
+                            Icons.Default.ChatBubbleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Discuter · Plein écran",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
             }
@@ -952,6 +1046,7 @@ private fun MealSectionCard(
     mealType: MealType,
     entries: List<MealEntry>,
     onAddClick: () -> Unit,
+    onSaveAsTemplate: () -> Unit,
     onDuplicate: (MealEntry) -> Unit,
     onDelete: (MealEntry) -> Unit
 ) {
@@ -1004,19 +1099,38 @@ private fun MealSectionCard(
                         )
                     }
                 }
-                Surface(
-                    onClick = onAddClick,
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Ajouter à ${mealType.labelFr}",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (entries.isNotEmpty()) {
+                        Surface(
+                            onClick = onSaveAsTemplate,
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.BookmarkAdd,
+                                    contentDescription = "Sauvegarder ce repas",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = onAddClick,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = "Ajouter à ${mealType.labelFr}",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

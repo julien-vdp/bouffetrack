@@ -13,10 +13,13 @@ import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
+import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.model.SavedMeal
+import app.bouffetrack.domain.model.SavedMealItem
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
@@ -49,12 +52,14 @@ data class TodayUiState(
     val summary: DailySummary = NutritionQualityCalculator.summarize(LocalDate.now().toString(), emptyList()),
     val goals: DailyGoals = DailyGoals(),
     val recentDishes: List<DishHistoryItem> = emptyList(),
+    val savedMeals: List<SavedMeal> = emptyList(),
     val healthStatus: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
     val healthConnected: Boolean = false,
     val healthMetrics: DailyHealthMetrics? = null,
     val coach: CoachUiState = CoachUiState(),
     val availableUpdate: GitHubReleaseInfo? = null,
-    val updateDownloadState: ApkDownloadState = ApkDownloadState.Idle
+    val updateDownloadState: ApkDownloadState = ApkDownloadState.Idle,
+    val actionFeedback: String? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,6 +82,7 @@ class TodayViewModel @Inject constructor(
     private val coachAiLoadingFlow = MutableStateFlow(false)
     private val coachAiErrorFlow = MutableStateFlow<String?>(null)
     private val availableUpdateFlow = MutableStateFlow<GitHubReleaseInfo?>(null)
+    private val actionFeedbackFlow = MutableStateFlow<String?>(null)
 
     private val summaryFlow = selectedDateFlow.flatMapLatest { date ->
         repository.observeDailySummary(date.toString())
@@ -87,14 +93,31 @@ class TodayViewModel @Inject constructor(
         checkUpdateSilently()
     }
 
+    private val historyAndSavedFlow = combine(
+        repository.observeDishHistory(),
+        repository.observeSavedMeals(),
+        actionFeedbackFlow
+    ) { history, saved, feedback ->
+        Triple(history.take(6), saved.take(8), feedback)
+    }
+
     private val mainDataFlow = combine(
         selectedDateFlow,
         summaryFlow,
         preferencesRepository.settingsFlow,
-        repository.observeDishHistory(),
+        historyAndSavedFlow,
         repository.observeStreakStats()
-    ) { date, summary, settings, history, streak ->
-        MainData(date, summary, settings.goals, settings.coachFlirtyMode, history.take(6), streak)
+    ) { date, summary, settings, historyBundle, streak ->
+        MainData(
+            date = date,
+            summary = summary,
+            goals = settings.goals,
+            flirtyMode = settings.coachFlirtyMode,
+            recentDishes = historyBundle.first,
+            savedMeals = historyBundle.second,
+            actionFeedback = historyBundle.third,
+            streak = streak
+        )
     }
 
     private val healthDataFlow = combine(
@@ -131,6 +154,7 @@ class TodayViewModel @Inject constructor(
             summary = main.summary,
             goals = main.goals,
             recentDishes = main.recentDishes,
+            savedMeals = main.savedMeals,
             healthStatus = health.first,
             healthConnected = health.second,
             healthMetrics = health.third,
@@ -145,7 +169,8 @@ class TodayViewModel @Inject constructor(
                 aiError = coachAi.third
             ),
             availableUpdate = update,
-            updateDownloadState = dlState
+            updateDownloadState = dlState,
+            actionFeedback = main.actionFeedback
         )
     }.stateIn(
         scope = viewModelScope,
@@ -277,12 +302,44 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun quickLogSavedMeal(meal: SavedMeal, mealType: MealType) {
+        viewModelScope.launch {
+            repository.logSavedMeal(
+                meal = meal,
+                date = selectedDateFlow.value.toString(),
+                mealType = mealType
+            )
+            actionFeedbackFlow.value = "Repas « ${meal.name} » ajouté dans ${mealType.labelFr}."
+        }
+    }
+
+    fun saveMealSectionAsTemplate(mealType: MealType, customName: String) {
+        val entries = uiState.value.summary.entries.filter { it.mealType == mealType }
+        if (entries.isEmpty()) return
+        val name = customName.trim().ifBlank { "Mon ${mealType.labelFr.lowercase()}" }
+        viewModelScope.launch {
+            repository.saveMealTemplate(
+                name = name,
+                defaultMealType = mealType,
+                items = entries.map { SavedMealItem.fromMealEntry(it) },
+                source = FoodSource.MANUAL
+            )
+            actionFeedbackFlow.value = "« $name » sauvegardé dans Plats → Mes repas !"
+        }
+    }
+
+    fun clearActionFeedback() {
+        actionFeedbackFlow.value = null
+    }
+
     private data class MainData(
         val date: LocalDate,
         val summary: DailySummary,
         val goals: DailyGoals,
         val flirtyMode: Boolean,
         val recentDishes: List<DishHistoryItem>,
+        val savedMeals: List<SavedMeal>,
+        val actionFeedback: String?,
         val streak: StreakStats
     )
 }

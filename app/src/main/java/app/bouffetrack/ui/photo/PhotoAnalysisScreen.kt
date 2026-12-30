@@ -43,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -343,6 +345,54 @@ fun PhotoAnalysisScreen(
                 }
 
                 item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sauvegarder comme repas réutilisable",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Garde la photo et tous les aliments dans Historique → Mes repas (1 tap).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Switch(
+                                    checked = state.saveAsReusableMeal,
+                                    onCheckedChange = viewModel::toggleSaveAsReusableMeal
+                                )
+                            }
+                            if (state.saveAsReusableMeal) {
+                                OutlinedTextField(
+                                    value = state.dishTitle,
+                                    onValueChange = viewModel::updateDishTitle,
+                                    label = { Text("Nom du plat dans Mes repas") },
+                                    placeholder = { Text("ex: Assiette saumon riz brocolis") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
                     Button(
                         onClick = {
                             viewModel.saveAllItems(
@@ -351,9 +401,17 @@ fun PhotoAnalysisScreen(
                                 onSaved = onBack
                             )
                         },
+                        shape = RoundedCornerShape(100.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enregistrer ${state.items.size} aliment(s) dans ${selectedMealType.labelFr}")
+                        Text(
+                            text = if (state.saveAsReusableMeal) {
+                                "Enregistrer dans ${selectedMealType.labelFr} + Mes repas"
+                            } else {
+                                "Enregistrer ${state.items.size} aliment(s) dans ${selectedMealType.labelFr}"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

@@ -4,19 +4,28 @@ import android.content.Context
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.CiqualAssetLoader
 import app.bouffetrack.data.local.UserPreferencesRepository
+import app.bouffetrack.data.local.dao.CoachMessageDao
 import app.bouffetrack.data.local.dao.FoodItemDao
 import app.bouffetrack.data.local.dao.MealEntryDao
+import app.bouffetrack.data.local.dao.SavedMealDao
+import app.bouffetrack.data.local.entity.CoachMessageEntity
 import app.bouffetrack.data.local.entity.FoodItemEntity
 import app.bouffetrack.data.local.entity.MealEntryEntity
+import app.bouffetrack.data.local.entity.SavedMealEntity
+import app.bouffetrack.data.local.entity.SavedMealItemEntity
 import app.bouffetrack.data.remote.MultiDatabaseBarcodeClient
 import app.bouffetrack.data.remote.OpenFoodFactsClient
+import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.FoodItem
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.MealEntry
+import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.NovaGroup
 import app.bouffetrack.domain.model.NutriScore
+import app.bouffetrack.domain.model.SavedMeal
+import app.bouffetrack.domain.model.SavedMealItem
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.domain.util.StreakStats
@@ -25,6 +34,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,6 +44,8 @@ class NutritionRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val foodItemDao: FoodItemDao,
     private val mealEntryDao: MealEntryDao,
+    private val savedMealDao: SavedMealDao,
+    private val coachMessageDao: CoachMessageDao,
     private val ciqualAssetLoader: CiqualAssetLoader,
     private val openFoodFactsClient: OpenFoodFactsClient,
     private val multiDatabaseBarcodeClient: MultiDatabaseBarcodeClient,
@@ -44,6 +56,7 @@ class NutritionRepository @Inject constructor(
         mealEntryDao.observeLoggedDates().map { dates ->
             StreakCalculator.compute(dates)
         }
+
     suspend fun ensureCiqualSeeded() {
         ciqualAssetLoader.seedIfEmpty()
     }
@@ -116,6 +129,89 @@ class NutritionRepository @Inject constructor(
                         .thenByDescending { it.timesLogged }
                 )
         }
+
+    // ---- Saved Whole Meals (Templates + Reusable Photo IA Meals) ----
+
+    fun observeSavedMeals(query: String = ""): Flow<List<SavedMeal>> =
+        savedMealDao.observeAllSavedMeals().map { list ->
+            val q = query.trim().lowercase()
+            list.map { it.toDomain() }
+                .filter { meal ->
+                    q.isBlank() ||
+                        meal.name.lowercase().contains(q) ||
+                        meal.items.any { it.foodName.lowercase().contains(q) }
+                }
+        }
+
+    suspend fun saveMealTemplate(
+        name: String,
+        defaultMealType: MealType,
+        items: List<SavedMealItem>,
+        source: FoodSource = FoodSource.MANUAL,
+        photoPath: String? = null
+    ): Long {
+        if (items.isEmpty()) return -1L
+        val now = System.currentTimeMillis()
+        val entity = SavedMealEntity(
+            name = name.trim().ifBlank { "Mon ${defaultMealType.labelFr.lowercase()}" },
+            defaultMealType = defaultMealType.name,
+            photoPath = photoPath,
+            source = source.name,
+            timesUsed = 1,
+            createdAtMillis = now,
+            lastUsedMillis = now
+        )
+        return savedMealDao.insertMealWithItems(entity) { mealId ->
+            items.map { SavedMealItemEntity.fromDomain(mealId, it) }
+        }
+    }
+
+    suspend fun logSavedMeal(
+        meal: SavedMeal,
+        date: String,
+        mealType: MealType = meal.defaultMealType,
+        scale: Double = 1.0
+    ) {
+        val entries = meal.toMealEntries(date = date, mealType = mealType, scale = scale)
+        if (entries.isEmpty()) return
+        addMealEntries(entries)
+        savedMealDao.recordUsage(meal.id, System.currentTimeMillis())
+    }
+
+    suspend fun deleteSavedMeal(meal: SavedMeal) {
+        savedMealDao.deleteById(meal.id)
+        meal.photoPath?.let { path ->
+            runCatching {
+                val f = File(path)
+                if (f.exists() && f.canonicalPath.startsWith(context.filesDir.canonicalPath)) {
+                    f.delete()
+                }
+            }
+        }
+    }
+
+    // ---- Coach Karim Persistent Chat ----
+
+    fun observeCoachMessages(): Flow<List<CoachChatMessage>> =
+        coachMessageDao.observeMessages().map { list -> list.map { it.toDomain() } }
+
+    suspend fun getRecentCoachMessages(limit: Int = 14): List<CoachChatMessage> =
+        coachMessageDao.getRecentMessages(limit).reversed().map { it.toDomain() }
+
+    suspend fun saveCoachMessage(isFromUser: Boolean, content: String): Long =
+        coachMessageDao.insert(
+            CoachMessageEntity(
+                isFromUser = isFromUser,
+                content = content.trim(),
+                timestampMillis = System.currentTimeMillis()
+            )
+        )
+
+    suspend fun clearCoachMessages() {
+        coachMessageDao.clearAll()
+    }
+
+    // ---- Foods & Logging ----
 
     fun searchLocalFoods(query: String): Flow<List<FoodItem>> =
         foodItemDao.searchFoods(query).map { list -> list.map { it.toDomain() } }

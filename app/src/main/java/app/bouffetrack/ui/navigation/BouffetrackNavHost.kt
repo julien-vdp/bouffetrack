@@ -60,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.ui.add.AddFoodScreen
+import app.bouffetrack.ui.coach.CoachChatScreen
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.history.HistoryScreen
 import app.bouffetrack.ui.photo.PhotoAnalysisScreen
@@ -90,6 +91,7 @@ fun BouffetrackAppRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = navBackStackEntry?.destination
     val recentDishes by quickAddViewModel.recentDishes.collectAsStateWithLifecycle()
+    val savedMeals by quickAddViewModel.savedMeals.collectAsStateWithLifecycle()
     var showGlobalAddSheet by remember { mutableStateOf(false) }
 
     val showFloatingDock = TopTab.entries.any { tab ->
@@ -138,7 +140,18 @@ fun BouffetrackAppRoot(
                     onOpenPhotoAi = { date, meal ->
                         navController.navigate("photo/$date/${meal.name}")
                     },
-                    onOpenHistoryTab = { switchToTab(TopTab.HISTORY) }
+                    onOpenHistoryTab = { switchToTab(TopTab.HISTORY) },
+                    onOpenCoachChat = { navController.navigate("coach") }
+                )
+            }
+
+            composable("coach") {
+                CoachChatScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = {
+                        navController.popBackStack()
+                        switchToTab(TopTab.SETTINGS)
+                    }
                 )
             }
 
@@ -282,12 +295,16 @@ fun BouffetrackAppRoot(
         AddDishModalSheet(
             initialMealType = defaultMeal,
             recentDishes = recentDishes,
+            savedMeals = savedMeals,
             onDismiss = { showGlobalAddSheet = false },
             onPickPhotoAi = { chosenMeal -> navController.navigate("photo/$todayStr/${chosenMeal.name}") },
             onPickBarcode = { chosenMeal -> navController.navigate("scan/$todayStr/${chosenMeal.name}") },
             onPickManualOrSearch = { chosenMeal -> navController.navigate("add/$todayStr/${chosenMeal.name}") },
             onQuickAddHistoryDish = { dish, chosenMeal ->
                 quickAddViewModel.quickLogDish(dish, chosenMeal, todayStr)
+            },
+            onQuickAddSavedMeal = { meal, chosenMeal ->
+                quickAddViewModel.quickLogSavedMeal(meal, chosenMeal, todayStr)
             },
             onOpenFullHistory = { switchToTab(TopTab.HISTORY) }
         )
