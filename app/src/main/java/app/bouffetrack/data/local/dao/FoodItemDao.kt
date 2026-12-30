@@ -13,6 +13,9 @@ interface FoodItemDao {
     @Query("SELECT COUNT(*) FROM food_items")
     suspend fun count(): Int
 
+    @Query("SELECT name FROM food_items WHERE source = 'CIQUAL'")
+    suspend fun getCiqualNames(): List<String>
+
     @Query(
         """
         SELECT * FROM food_items

@@ -108,11 +108,14 @@ fun StatsScreen(
             }
         }
 
-        // Karim's tough-love verdict on the selected period
+        // Karim's nutrition-focused verdict on the selected period
         item {
             val (verdictMood, verdictText) = StreakCalculator.periodVerdict(
                 avgQuality = state.avgQualityScore,
-                avgUltraPct = state.avgUltraProcessedPercent,
+                avgProtein = state.avgProtein,
+                goalProtein = state.goals.proteinGrams,
+                avgFiber = state.avgFiber,
+                goalFiber = state.goals.fiberGrams,
                 activeDaysCount = state.activeDays.size,
                 flirtyPersona = state.coachFlirtyMode
             )
@@ -149,7 +152,7 @@ fun StatsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Score qualité",
+                                text = "Score nutrition",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.78f)
                             )
@@ -162,12 +165,12 @@ fun StatsScreen(
                         }
                         Column {
                             Text(
-                                text = "Ultra-transformés (NOVA 4)",
+                                text = "Protéines / jour",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.78f)
                             )
                             Text(
-                                text = "${state.avgUltraProcessedPercent}%",
+                                text = "${state.avgProtein.roundToInt()} g",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White

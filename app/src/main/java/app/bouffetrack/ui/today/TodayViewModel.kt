@@ -36,6 +36,7 @@ import javax.inject.Inject
 data class CoachUiState(
     val streak: StreakStats = StreakStats(),
     val mood: CoachMood = CoachMood.DEFAULT,
+    val focusBadge: String = "Équilibre",
     val flirtyMode: Boolean = true,
     val instantMessage: String = "",
     val aiFeedback: String? = null,
@@ -119,12 +120,7 @@ class TodayViewModel @Inject constructor(
         availableUpdateFlow,
         apkUpdater.state
     ) { main, health, coachAi, update, dlState ->
-        val mood = StreakCalculator.determineDailyMood(
-            summary = main.summary,
-            goals = main.goals,
-            streak = main.streak
-        )
-        val instant = StreakCalculator.instantCoachMessage(
+        val tip = StreakCalculator.buildDailyCoachTip(
             summary = main.summary,
             goals = main.goals,
             streak = main.streak,
@@ -140,9 +136,10 @@ class TodayViewModel @Inject constructor(
             healthMetrics = health.third,
             coach = CoachUiState(
                 streak = main.streak,
-                mood = mood,
+                mood = tip.mood,
+                focusBadge = tip.badge,
                 flirtyMode = main.flirtyMode,
-                instantMessage = instant,
+                instantMessage = tip.message,
                 aiFeedback = coachAi.first,
                 isLoadingAi = coachAi.second,
                 aiError = coachAi.third

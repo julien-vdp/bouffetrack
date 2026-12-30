@@ -15,8 +15,8 @@ android {
         applicationId = "app.bouffetrack"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 7
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.6.1"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 8
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

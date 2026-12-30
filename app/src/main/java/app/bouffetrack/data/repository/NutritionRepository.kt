@@ -8,6 +8,7 @@ import app.bouffetrack.data.local.dao.FoodItemDao
 import app.bouffetrack.data.local.dao.MealEntryDao
 import app.bouffetrack.data.local.entity.FoodItemEntity
 import app.bouffetrack.data.local.entity.MealEntryEntity
+import app.bouffetrack.data.remote.MultiDatabaseBarcodeClient
 import app.bouffetrack.data.remote.OpenFoodFactsClient
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
@@ -35,6 +36,7 @@ class NutritionRepository @Inject constructor(
     private val mealEntryDao: MealEntryDao,
     private val ciqualAssetLoader: CiqualAssetLoader,
     private val openFoodFactsClient: OpenFoodFactsClient,
+    private val multiDatabaseBarcodeClient: MultiDatabaseBarcodeClient,
     private val preferencesRepository: UserPreferencesRepository,
     private val healthConnectManager: HealthConnectManager
 ) {
@@ -122,13 +124,14 @@ class NutritionRepository @Inject constructor(
         openFoodFactsClient.searchProducts(query)
 
     suspend fun lookupBarcode(barcode: String): Result<FoodItem?> {
-        val cached = foodItemDao.findByBarcode(barcode.trim())
-        if (cached != null) {
+        val clean = barcode.trim()
+        val cached = foodItemDao.findByBarcode(clean)
+        if (cached != null && (cached.packageQuantityGrams != null || cached.caloriesPer100g > 0.0)) {
             return Result.success(cached.toDomain())
         }
-        val remoteResult = openFoodFactsClient.fetchByBarcode(barcode)
+        val remoteResult = multiDatabaseBarcodeClient.lookupAcrossDatabases(clean)
         val item = remoteResult.getOrNull()
-        if (item != null) {
+        if (item != null && item.caloriesPer100g > 0.0) {
             foodItemDao.insert(FoodItemEntity.fromDomain(item))
         }
         return remoteResult

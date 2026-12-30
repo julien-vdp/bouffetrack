@@ -82,7 +82,7 @@ class CoachWidgetProvider : AppWidgetProvider() {
                 }
                 loggedToday -> {
                     views.setImageViewResource(R.id.widget_avatar, R.drawable.img_coach_karim_proud_widget)
-                    views.setTextViewText(R.id.widget_status_pill, "Carré ✓")
+                    views.setTextViewText(R.id.widget_status_pill, "Validé ✓")
                     views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_ok)
                 }
                 else -> {

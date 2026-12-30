@@ -311,7 +311,9 @@ private fun QuantityPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Double) -> Unit
 ) {
-    var gramsText by remember { mutableStateOf("100") }
+    val pkgGrams = food.packageQuantityGrams?.roundToInt()
+    val defaultGrams = food.defaultLogGrams().roundToInt()
+    var gramsText by remember(food) { mutableStateOf(defaultGrams.toString()) }
     val grams = gramsText.replace(",", ".").toDoubleOrNull() ?: 0.0
     val factor = grams / 100.0
 
@@ -321,7 +323,7 @@ private fun QuantityPickerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Repas : ${mealType.labelFr}",
+                    text = "Repas : ${mealType.labelFr}" + if (food.packageLabel.isNotBlank()) " · Pack ${food.packageLabel}" else "",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -333,11 +335,17 @@ private fun QuantityPickerDialog(
                     singleLine = true
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("50", "100", "150", "200").forEach { preset ->
+                    val presets = buildList {
+                        if (pkgGrams != null && pkgGrams > 0) add("Pack ${pkgGrams}g" to pkgGrams.toString())
+                        listOf("50", "100", "150", "200").forEach { p ->
+                            if (p != pkgGrams?.toString()) add("${p}g" to p)
+                        }
+                    }.take(4)
+                    presets.forEach { (label, preset) ->
                         FilterChip(
                             selected = gramsText == preset,
                             onClick = { gramsText = preset },
-                            label = { Text("${preset}g") }
+                            label = { Text(label) }
                         )
                     }
                 }

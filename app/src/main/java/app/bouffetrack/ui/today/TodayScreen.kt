@@ -2,8 +2,10 @@ package app.bouffetrack.ui.today
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +85,7 @@ import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.MacroProgressBar
@@ -265,7 +268,8 @@ fun TodayScreen(
                                 )
                                 HeroQualityBadges(
                                     qualityScore = state.summary.qualityScore,
-                                    ultraProcessedPercent = state.summary.ultraProcessedSharePercent,
+                                    totalSugars = state.summary.totalSugars,
+                                    totalSalt = state.summary.totalSalt,
                                     hasEntries = state.summary.entries.isNotEmpty()
                                 )
                             }
@@ -537,16 +541,22 @@ private fun CoachKarimCard(
 ) {
     val message = coach.aiFeedback ?: coach.instantMessage
     val coachTitle = if (coach.flirtyMode) "Coach Karim" else "Coach Nutrition"
+    val moodRingColor = when (coach.mood) {
+        CoachMood.STRICT -> Terracotta
+        CoachMood.FIRE -> AmberWarm
+        CoachMood.PROUD -> SageGreen
+        CoachMood.DEFAULT -> MaterialTheme.colorScheme.outlineVariant
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -558,8 +568,9 @@ private fun CoachKarimCard(
                         painter = painterResource(id = coachDrawableForMood(coach.mood)),
                         contentDescription = coachTitle,
                         modifier = Modifier
-                            .size(68.dp)
-                            .clip(RoundedCornerShape(18.dp)),
+                            .size(66.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(2.dp, moodRingColor, RoundedCornerShape(20.dp)),
                         contentScale = ContentScale.Crop
                     )
                     Surface(
@@ -581,34 +592,54 @@ private fun CoachKarimCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Text(
+                        text = coachTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = coachTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = moodRingColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = coach.focusBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (coach.mood == CoachMood.STRICT) Terracotta else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = coach.streak.rankLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
                 }
+            }
+
+            // Editorial speech bubble container
+            Surface(
+                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
+                )
             }
 
             coach.aiError?.let { err ->
@@ -625,15 +656,15 @@ private fun CoachKarimCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (coach.aiFeedback != null) "Conseil IA personnalisé (Gemini)" else "Série : ${coach.streak.currentStreakDays} jour(s) · ${coach.streak.totalLoggedDays} au total",
+                    text = if (coach.aiFeedback != null) "Analyse nutrition IA" else "${coach.streak.totalLoggedDays} jour(s) suivis",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 FilledTonalButton(
                     onClick = onAskAi,
                     enabled = !coach.isLoadingAi,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     if (coach.isLoadingAi) {
                         CircularProgressIndicator(
@@ -641,16 +672,16 @@ private fun CoachKarimCard(
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Karim réfléchit...", style = MaterialTheme.typography.labelMedium)
+                        Text("Karim analyse...", style = MaterialTheme.typography.labelMedium)
                     } else {
                         Icon(
                             Icons.Default.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            if (coach.aiFeedback != null) "Autre avis IA" else "Avis IA de Karim",
+                            if (coach.aiFeedback != null) "Nouveau conseil IA" else "Conseil IA de Karim",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -723,7 +754,8 @@ private fun HealthConnectDailyCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -836,7 +868,8 @@ private fun HealthMetricPill(
 @Composable
 private fun HeroQualityBadges(
     qualityScore: Int,
-    ultraProcessedPercent: Int,
+    totalSugars: Double,
+    totalSalt: Double,
     hasEntries: Boolean
 ) {
     if (!hasEntries) {
@@ -859,7 +892,7 @@ private fun HeroQualityBadges(
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(
-                text = "Qualité $qualityScore/100",
+                text = "Nutrition $qualityScore/100",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFDDFCE3),
@@ -871,7 +904,7 @@ private fun HeroQualityBadges(
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(
-                text = "NOVA 4 · $ultraProcessedPercent%",
+                text = "Sucres ${totalSugars.roundToInt()}g · Sel ${"%.1f".format(totalSalt)}g",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -892,8 +925,8 @@ private fun QuickAddVisualCard(
     Card(
         modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
@@ -939,7 +972,8 @@ private fun MealSectionCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

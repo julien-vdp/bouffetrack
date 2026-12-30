@@ -12,7 +12,7 @@ import app.bouffetrack.data.local.entity.MealEntryEntity
         FoodItemEntity::class,
         MealEntryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class BouffetrackDatabase : RoomDatabase() {

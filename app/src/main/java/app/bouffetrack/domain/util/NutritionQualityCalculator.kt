@@ -33,8 +33,10 @@ object NutritionQualityCalculator {
         val qualityScore = computeQualityScore(
             entries = entries,
             totalCalories = totalCalories,
+            totalProtein = totalProtein,
             totalFiber = totalFiber,
             totalSugars = totalSugars,
+            totalSatFat = totalSatFat,
             totalSalt = totalSalt,
             ultraProcessedSharePercent = ultraProcessedShare,
             goals = goals
@@ -69,24 +71,55 @@ object NutritionQualityCalculator {
     }
 
     /**
-     * Calcule un score de qualité alimentaire sur 100 combinant :
-     * - Part d'aliments bruts vs ultra-transformés (NOVA)
-     * - Qualité moyenne Nutri-Score pondérée par les calories
-     * - Apport en fibres par rapport à l'objectif
-     * - Modération sucres et sel
+     * Score nutritionnel global sur 100 centré sur la valeur nutritionnelle réelle :
+     * - Protéines & densité protéique (25 pts)
+     * - Modération sucres, graisses saturées & sel (25 pts)
+     * - Apport en fibres (20 pts)
+     * - Qualité Nutri-Score moyenne (20 pts)
+     * - Bonus aliments peu transformés / NOVA (10 pts max — secondaire)
      */
     private fun computeQualityScore(
         entries: List<MealEntry>,
         totalCalories: Double,
+        totalProtein: Double,
         totalFiber: Double,
         totalSugars: Double,
+        totalSatFat: Double,
         totalSalt: Double,
         ultraProcessedSharePercent: Int,
         goals: DailyGoals
     ): Int {
         if (entries.isEmpty()) return 0
 
-        // 1. Score Nutri-Score pondéré (0..40)
+        // 1. Densité et atteinte protéique (0..25)
+        // Évalue la part de calories issues des protéines (repère 18-30% selon objectifs) + progression objectif
+        val proteinKcalShare = if (totalCalories > 0) (totalProtein * 4.0) / totalCalories else 0.0
+        val proteinDensityScore = (proteinKcalShare / 0.22).coerceIn(0.0, 1.0) * 15.0
+        val proteinGoalScore = (totalProtein / goals.proteinGrams.coerceAtLeast(40)).coerceIn(0.0, 1.0) * 10.0
+        val proteinPoints = proteinDensityScore + proteinGoalScore
+
+        // 2. Modération sucres, graisses saturées & sel (0..25)
+        var moderationPoints = 25.0
+        if (totalCalories > 0) {
+            val sugarRatio = totalSugars / 50.0 // repère OMS ~50g
+            if (sugarRatio > 0.9) {
+                moderationPoints -= ((sugarRatio - 0.9) * 10.0).coerceAtMost(10.0)
+            }
+            val satFatRatio = totalSatFat / 22.0 // repère ~22g/j
+            if (satFatRatio > 0.9) {
+                moderationPoints -= ((satFatRatio - 0.9) * 8.0).coerceAtMost(8.0)
+            }
+            val saltRatio = totalSalt / 5.0 // repère OMS 5g
+            if (saltRatio > 0.9) {
+                moderationPoints -= ((saltRatio - 0.9) * 7.0).coerceAtMost(7.0)
+            }
+        }
+
+        // 3. Apport en fibres (0..20)
+        val fiberTarget = goals.fiberGrams.coerceAtLeast(10).toDouble()
+        val fiberPoints = (totalFiber / fiberTarget).coerceIn(0.0, 1.0) * 20.0
+
+        // 4. Nutri-Score pondéré par les calories (0..20)
         val knownNutri = entries.filter { it.nutriScore != NutriScore.UNKNOWN }
         val nutriPoints = if (knownNutri.isNotEmpty()) {
             val weightSum = knownNutri.sumOf { it.caloriesKcal.coerceAtLeast(10.0) }
@@ -101,33 +134,15 @@ object NutritionQualityCalculator {
                 }
                 gradeVal * entry.caloriesKcal.coerceAtLeast(10.0)
             }
-            (weighted / weightSum) * 40.0
+            (weighted / weightSum) * 20.0
         } else {
-            24.0 // neutre si non renseigné
+            13.0
         }
 
-        // 2. Score NOVA / degré de transformation (0..30)
-        val novaPoints = ((100 - ultraProcessedSharePercent) / 100.0) * 30.0
+        // 5. Bonus secondaire NOVA (0..10)
+        val novaPoints = ((100 - ultraProcessedSharePercent) / 100.0) * 10.0
 
-        // 3. Score Fibres (0..20)
-        val fiberTarget = goals.fiberGrams.coerceAtLeast(10).toDouble()
-        val fiberRatio = (totalFiber / fiberTarget).coerceIn(0.0, 1.0)
-        val fiberPoints = fiberRatio * 20.0
-
-        // 4. Score Modération sucres & sel (0..10)
-        var moderationPoints = 10.0
-        if (totalCalories > 0) {
-            val sugarRatio = totalSugars / 50.0 // repère OMS ~50g
-            if (sugarRatio > 1.0) {
-                moderationPoints -= ((sugarRatio - 1.0) * 5.0).coerceAtMost(5.0)
-            }
-            val saltRatio = totalSalt / 5.0 // repère OMS 5g
-            if (saltRatio > 1.0) {
-                moderationPoints -= ((saltRatio - 1.0) * 5.0).coerceAtMost(5.0)
-            }
-        }
-
-        return (nutriPoints + novaPoints + fiberPoints + moderationPoints)
+        return (proteinPoints + moderationPoints + fiberPoints + nutriPoints + novaPoints)
             .roundToInt()
             .coerceIn(0, 100)
     }

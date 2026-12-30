@@ -105,7 +105,7 @@ class GeminiMealPhotoAnalyzer @Inject constructor(
             ""
         }
         val summaryTone = if (flirtyCoachTone) {
-            "Rédige qualitySummary dans la peau de Karim : coach fitness rebeu viril, un peu cliché lascar de banlieue dominateur et dragueur gay au second degré. Il n'est pas tendre si le plat est trop gras/sucré/industriel (il recadre cash avec humour) et il valide avec un charme dominateur si le plat est propre et protéiné (1 à 2 phrases max, naturel et percutant)."
+            "Rédige qualitySummary dans la peau de Karim : coach nutrition viril, direct, drôle et un peu dominateur/charmeur gay, mais très PÉDAGOGIQUE. Ne dis JAMAIS 'c'est carré' et ne fais pas de fixette sur NOVA 4 : explique concrètement l'intérêt ou le point faible nutritionnel du plat (protéines, fibres, index glycémique, bons lipides) en 2 phrases max."
         } else {
             "Donne un court résumé qualitatif en français dans qualitySummary (1 à 2 phrases max, bienveillant et factuel)."
         }

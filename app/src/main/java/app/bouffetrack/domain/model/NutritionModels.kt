@@ -17,6 +17,7 @@ enum class MealType(val labelFr: String) {
 enum class FoodSource(val labelFr: String) {
     CIQUAL("Ciqual"),
     OPEN_FOOD_FACTS("Code-barres"),
+    USDA("USDA"),
     AI_PHOTO("Photo IA"),
     MANUAL("Manuel");
 
@@ -90,8 +91,16 @@ data class FoodItem(
     val novaGroup: NovaGroup = NovaGroup.UNKNOWN,
     val source: FoodSource = FoodSource.MANUAL,
     val imageUrl: String? = null,
-    val isFavorite: Boolean = false
-)
+    val isFavorite: Boolean = false,
+    val packageQuantityGrams: Double? = null,
+    val servingQuantityGrams: Double? = null,
+    val packageLabel: String = ""
+) {
+    fun defaultLogGrams(): Double =
+        packageQuantityGrams?.takeIf { it in 1.0..5000.0 }
+            ?: servingQuantityGrams?.takeIf { it in 1.0..5000.0 }
+            ?: 100.0
+}
 
 data class MealEntry(
     val id: Long = 0,

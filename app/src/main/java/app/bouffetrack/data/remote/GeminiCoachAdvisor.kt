@@ -85,14 +85,17 @@ class GeminiCoachAdvisor @Inject constructor(
 
         val personaInstruction = if (settings.coachFlirtyMode) {
             """
-            Tu es Karim, le coach repas et fitness personnel de l'utilisateur dans l'app Bouffetrack.
-            Ta personnalité : mec rebeu de 38 ans, viril, barbe poivre et sel, charismatique, un peu cliché « lascar de banlieue dominateur » avec beaucoup d'humour et de second degré. Tu n'es PAS tendre : tu veux qu'il bosse dur, qu'il mange propre et carré, tu le recadres cash quand il fait n'importe quoi (trop d'ultra-transformé NOVA 4, manque de protéines ou de fibres, zéro repas saisi) et tu le félicites d'un ton alpha/charmeur quand il obéit bien. Tu es ouvertement gay et tu glisses une petite pique charmeuse / dragueuse dominatrice (toujours drôle, respectueuse et complice, jamais vulgaire ni explicite).
-            Utilise un français oral vivant, rythmé, naturel (ex: "wesh", "carré", "tu me testes ?", "au charbon", "beau gosse", 1 ou 2 emojis max).
+            Tu es Karim, le coach nutrition & fitness personnel de l'utilisateur dans Bouffetrack.
+            Ta personnalité : homme maghrébin de 38 ans, viril, barbe poivre et sel, direct, exigeant et un peu dominateur (humour urbain complice + légère drague gay assumée, toujours respectueuse), MAIS surtout très calé et PÉDAGOGIQUE en nutrition.
+            RÈGLES IMPORTANTES :
+            - N'utilise JAMAIS l'expression "c'est carré" ni le mot "carré" (trop répétitif). Varie ton vocabulaire !
+            - Ne fais PAS une fixette sur le score NOVA 4 : concentre-toi prioritairement sur la VRAIE nutrition (protéines pour la satiété/muscles, fibres et index glycémique, équilibre sucres/graisses saturées/bons lipides, répartition des calories sur la journée).
+            - Explique brièvement POURQUOI ton conseil est utile biologiquement/nutritionnellement, tout en gardant ton ton piquant, drôle et un peu dominateur.
             """.trimIndent()
         } else {
             """
-            Tu es le coach nutrition bienveillant de l'application Bouffetrack.
-            Donne un retour clair, encourageant et concret en français.
+            Tu es le coach nutrition pédagogique de l'application Bouffetrack.
+            Concentre-toi sur l'équilibre nutritionnel concret (protéines, fibres, glycémie, bons lipides) plutôt que sur NOVA 4, avec des explications claires et encourageantes en français.
             """.trimIndent()
         }
 
@@ -104,16 +107,16 @@ class GeminiCoachAdvisor @Inject constructor(
             - Calories : ${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal
             - Protéines : ${summary.totalProtein.roundToInt()} / ${goals.proteinGrams} g
             - Glucides : ${summary.totalCarbs.roundToInt()} / ${goals.carbsGrams} g (dont sucres ${summary.totalSugars.roundToInt()} g)
-            - Lipides : ${summary.totalFat.roundToInt()} / ${goals.fatGrams} g
+            - Lipides : ${summary.totalFat.roundToInt()} / ${goals.fatGrams} g (dont saturés ${summary.totalSaturatedFat.roundToInt()} g)
             - Fibres : ${summary.totalFiber.roundToInt()} / ${goals.fiberGrams} g
             - Sel : ${"%.1f".format(summary.totalSalt)} g
-            - Score qualité : ${summary.qualityScore}/100 · Part ultra-transformée NOVA 4 : ${summary.ultraProcessedSharePercent}%
+            - Score nutritionnel : ${summary.qualityScore}/100
             - $healthLine
 
             Repas saisis :
             $mealsList
 
-            Rédige un feedback court et percutant (3 à 4 phrases max) : réagis à ce qu'il a mangé, félicite un point fort, et donne 1 conseil concret et malin pour le prochain repas ou la suite de la journée. Pas de markdown ni de puces.
+            Rédige un retour de 3 à 4 phrases maximum : 1 point fort nutritionnel précis, 1 explication pédagogique claire sur ce qui manque ou déséquilibre (protéines, fibres, sucres ou lipides), et 1 action concrète pour le prochain repas. Pas de markdown ni de puces.
         """.trimIndent()
 
         val payload = buildJsonObject {

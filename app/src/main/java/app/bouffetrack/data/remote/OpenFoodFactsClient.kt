@@ -4,6 +4,7 @@ import app.bouffetrack.domain.model.FoodItem
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.NovaGroup
 import app.bouffetrack.domain.model.NutriScore
+import app.bouffetrack.domain.util.PackagingQuantityParser
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -13,6 +14,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +35,10 @@ private data class OffProductDto(
     @SerialName("product_name_fr") val productNameFr: String? = null,
     @SerialName("product_name") val productName: String? = null,
     val brands: String? = null,
+    val quantity: String? = null,
+    @SerialName("product_quantity") val productQuantity: JsonPrimitive? = null,
+    @SerialName("serving_size") val servingSize: String? = null,
+    @SerialName("serving_quantity") val servingQuantity: JsonPrimitive? = null,
     @SerialName("nutriscore_grade") val nutriScoreGrade: String? = null,
     @SerialName("nova_group") val novaGroup: Int? = null,
     @SerialName("image_front_small_url") val imageFrontSmallUrl: String? = null,
@@ -56,21 +62,37 @@ class OpenFoodFactsClient @Inject constructor(
     private val httpClient: HttpClient
 ) {
     companion object {
-        private const val USER_AGENT = "BouffetrackAndroid/0.1.0 (https://github.com/julien-vdp/bouffetrack)"
+        private const val USER_AGENT = "BouffetrackAndroid/0.7.0 (https://github.com/julien-vdp/bouffetrack)"
         private const val FIELDS =
-            "code,product_name,product_name_fr,brands,nutriscore_grade,nova_group,image_front_small_url,nutriments"
+            "code,product_name,product_name_fr,brands,quantity,product_quantity,serving_size,serving_quantity,nutriscore_grade,nova_group,image_front_small_url,nutriments"
     }
 
     suspend fun fetchByBarcode(barcode: String): Result<FoodItem?> = runCatching {
-        val cleanCode = barcode.trim()
-        val response = httpClient.get("https://world.openfoodfacts.org/api/v2/product/$cleanCode.json") {
-            header(HttpHeaders.UserAgent, USER_AGENT)
-            parameter("fields", FIELDS)
+        val candidates = buildBarcodeCandidates(barcode)
+        val hosts = listOf(
+            "https://world.openfoodfacts.org",
+            "https://world.openproductsfacts.org"
+        )
+        for (host in hosts) {
+            for (code in candidates) {
+                val item = fetchFromHost(host, code)
+                if (item != null) return@runCatching item
+            }
         }
-        if (!response.status.isSuccess()) return@runCatching null
-        val payload = response.body<OffProductResponse>()
-        if (payload.status != 1 || payload.product == null) return@runCatching null
-        payload.product.toDomain(cleanCode)
+        null
+    }
+
+    private suspend fun fetchFromHost(host: String, cleanCode: String): FoodItem? {
+        val response = runCatching {
+            httpClient.get("$host/api/v2/product/$cleanCode.json") {
+                header(HttpHeaders.UserAgent, USER_AGENT)
+                parameter("fields", FIELDS)
+            }
+        }.getOrNull() ?: return null
+        if (!response.status.isSuccess()) return null
+        val payload = runCatching { response.body<OffProductResponse>() }.getOrNull() ?: return null
+        if (payload.status != 1 || payload.product == null) return null
+        return payload.product.toDomain(cleanCode)
     }
 
     suspend fun searchProducts(query: String, limit: Int = 20): Result<List<FoodItem>> = runCatching {
@@ -90,10 +112,29 @@ class OpenFoodFactsClient @Inject constructor(
         payload.products.mapNotNull { it.toDomain(it.code) }
     }
 
+    private fun buildBarcodeCandidates(raw: String): List<String> {
+        val clean = raw.trim().filter { it.isDigit() }
+        if (clean.isEmpty()) return emptyList()
+        return buildList {
+            add(clean)
+            if (clean.length == 12) add("0$clean")
+            if (clean.length == 13 && clean.startsWith("0")) add(clean.removePrefix("0"))
+        }.distinct()
+    }
+
     private fun OffProductDto.toDomain(fallbackCode: String?): FoodItem? {
         val resolvedName = (productNameFr?.takeIf { it.isNotBlank() }
             ?: productName?.takeIf { it.isNotBlank() }) ?: return null
         val n = nutriments
+        val numericPkg = productQuantity?.content?.replace(",", ".")?.toDoubleOrNull()
+        val numericServing = servingQuantity?.content?.replace(",", ".")?.toDoubleOrNull()
+            ?: PackagingQuantityParser.parseToGrams(servingSize)
+        val packageGrams = PackagingQuantityParser.resolvePackageGrams(
+            numericProductQuantity = numericPkg,
+            quantityString = quantity,
+            servingQuantity = numericServing
+        )
+
         return FoodItem(
             name = resolvedName.trim(),
             brand = brands?.trim().orEmpty(),
@@ -109,7 +150,10 @@ class OpenFoodFactsClient @Inject constructor(
             nutriScore = NutriScore.fromRaw(nutriScoreGrade),
             novaGroup = NovaGroup.fromNumber(novaGroup),
             source = FoodSource.OPEN_FOOD_FACTS,
-            imageUrl = imageFrontSmallUrl
+            imageUrl = imageFrontSmallUrl,
+            packageQuantityGrams = packageGrams,
+            servingQuantityGrams = numericServing,
+            packageLabel = PackagingQuantityParser.formatPackageLabel(packageGrams, quantity)
         )
     }
 }

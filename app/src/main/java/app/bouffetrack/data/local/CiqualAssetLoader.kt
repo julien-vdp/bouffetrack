@@ -34,11 +34,13 @@ class CiqualAssetLoader @Inject constructor(
     private val json: Json
 ) {
     suspend fun seedIfEmpty() = withContext(Dispatchers.IO) {
-        if (foodItemDao.count() > 0) return@withContext
         runCatching {
+            val existingNames = foodItemDao.getCiqualNames().toSet()
             val raw = context.assets.open("ciqual_foods.json").bufferedReader().use { it.readText() }
             val dtos = json.decodeFromString<List<CiqualFoodDto>>(raw)
-            val entities = dtos.map { dto ->
+            val missing = dtos.filterNot { it.name in existingNames }
+            if (missing.isEmpty()) return@withContext
+            val entities = missing.map { dto ->
                 FoodItemEntity(
                     name = dto.name,
                     brand = "ANSES Ciqual",

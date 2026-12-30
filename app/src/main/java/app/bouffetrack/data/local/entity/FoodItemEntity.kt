@@ -32,7 +32,10 @@ data class FoodItemEntity(
     val novaGroup: String = NovaGroup.UNKNOWN.name,
     val source: String = FoodSource.MANUAL.name,
     val imageUrl: String? = null,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val packageQuantityGrams: Double? = null,
+    val servingQuantityGrams: Double? = null,
+    val packageLabel: String = ""
 ) {
     fun toDomain(): FoodItem = FoodItem(
         id = id,
@@ -51,7 +54,10 @@ data class FoodItemEntity(
         novaGroup = NovaGroup.fromRaw(novaGroup),
         source = FoodSource.fromString(source),
         imageUrl = imageUrl,
-        isFavorite = isFavorite
+        isFavorite = isFavorite,
+        packageQuantityGrams = packageQuantityGrams,
+        servingQuantityGrams = servingQuantityGrams,
+        packageLabel = packageLabel
     )
 
     companion object {
@@ -72,7 +78,10 @@ data class FoodItemEntity(
             novaGroup = item.novaGroup.name,
             source = item.source.name,
             imageUrl = item.imageUrl,
-            isFavorite = item.isFavorite
+            isFavorite = item.isFavorite,
+            packageQuantityGrams = item.packageQuantityGrams,
+            servingQuantityGrams = item.servingQuantityGrams,
+            packageLabel = item.packageLabel
         )
     }
 }

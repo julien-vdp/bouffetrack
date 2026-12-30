@@ -14,7 +14,10 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,6 +85,7 @@ fun BarcodeScannerScreen(
     initialMealType: MealType,
     onBack: () -> Unit,
     onFallbackManual: () -> Unit,
+    onFallbackPhotoAi: () -> Unit,
     viewModel: BarcodeScannerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -191,7 +195,7 @@ fun BarcodeScannerScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Données issues d'Open Food Facts (Nutri-Score, NOVA, macros).",
+                                text = "Recherche multi-bases : Open Food Facts, Open Products Facts, USDA & UPCitemdb.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -205,15 +209,18 @@ fun BarcodeScannerScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            Text("Recherche du produit ${state.barcode}...")
+                            Text("Recherche multi-bases pour ${state.barcode}...")
                         }
                     }
 
                     is ScannerUiState.Found -> {
-                        var gramsText by remember(state.barcode) { mutableStateOf("100") }
+                        val food = state.food
+                        val defaultGrams = food.defaultLogGrams().roundToInt()
+                        var gramsText by remember(state.barcode) { mutableStateOf(defaultGrams.toString()) }
                         val grams = gramsText.replace(",", ".").toDoubleOrNull() ?: 0.0
                         val factor = grams / 100.0
-                        val food = state.food
+                        val pkgGrams = food.packageQuantityGrams?.roundToInt()
+                        val srvGrams = food.servingQuantityGrams?.roundToInt()
 
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -224,15 +231,44 @@ fun BarcodeScannerScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            if (food.brand.isNotBlank()) {
-                                Text(
-                                    text = food.brand,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (food.brand.isNotBlank()) {
+                                    Text(
+                                        text = food.brand,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (food.packageLabel.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = "Pack : ${food.packageLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NutriScoreBadge(food.nutriScore)
+                                Surface(
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = food.source.labelFr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                                 NovaBadge(food.novaGroup)
                             }
                             val (karimMood, karimReaction) = remember(food) {
@@ -243,7 +279,10 @@ fun BarcodeScannerScreen(
                                 title = "Verdict de Karim",
                                 message = karimReaction
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 MealType.entries.forEach { meal ->
                                     FilterChip(
                                         selected = selectedMealType == meal,
@@ -255,40 +294,102 @@ fun BarcodeScannerScreen(
                             OutlinedTextField(
                                 value = gramsText,
                                 onValueChange = { gramsText = it },
-                                label = { Text("Quantité consommée (g)") },
+                                label = {
+                                    Text(
+                                        if (pkgGrams != null) "Quantité (g) — packaging par défaut : ${pkgGrams}g"
+                                        else "Quantité consommée (g)"
+                                    )
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Text(
-                                text = "${(food.caloriesPer100g * factor).roundToInt()} kcal · P ${(food.proteinPer100g * factor).roundToInt()}g · G ${(food.carbsPer100g * factor).roundToInt()}g · L ${(food.fatPer100g * factor).roundToInt()}g",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
+                            // Smart Packaging & Portion Preset Chips
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = viewModel::resumeScanning,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Re-scanner")
-                                }
-                                Button(
-                                    onClick = {
-                                        viewModel.logScannedFood(
-                                            food = food,
-                                            date = date,
-                                            mealType = selectedMealType,
-                                            quantityGrams = grams,
-                                            onSaved = onBack
+                                if (pkgGrams != null && pkgGrams > 0) {
+                                    FilterChip(
+                                        selected = grams.roundToInt() == pkgGrams,
+                                        onClick = { gramsText = pkgGrams.toString() },
+                                        label = { Text("Paquet (${pkgGrams}g)") }
+                                    )
+                                    val half = (pkgGrams / 2).coerceAtLeast(1)
+                                    if (half != pkgGrams) {
+                                        FilterChip(
+                                            selected = grams.roundToInt() == half,
+                                            onClick = { gramsText = half.toString() },
+                                            label = { Text("½ (${half}g)") }
                                         )
-                                    },
-                                    enabled = grams > 0,
-                                    modifier = Modifier.weight(1f)
+                                    }
+                                }
+                                if (srvGrams != null && srvGrams > 0 && srvGrams != pkgGrams) {
+                                    FilterChip(
+                                        selected = grams.roundToInt() == srvGrams,
+                                        onClick = { gramsText = srvGrams.toString() },
+                                        label = { Text("Portion (${srvGrams}g)") }
+                                    )
+                                }
+                                if (pkgGrams != 100) {
+                                    FilterChip(
+                                        selected = grams.roundToInt() == 100,
+                                        onClick = { gramsText = "100" },
+                                        label = { Text("100g") }
+                                    )
+                                }
+                            }
+
+                            if (food.caloriesPer100g <= 0.0) {
+                                Text(
+                                    text = "Produit identifié, mais valeurs nutritionnelles absentes des bases publiques. Prends son étiquette en photo IA !",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("Ajouter")
+                                    OutlinedButton(
+                                        onClick = viewModel::resumeScanning,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Re-scanner") }
+                                    Button(
+                                        onClick = onFallbackPhotoAi,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Photo IA étiquette") }
+                                }
+                            } else {
+                                Text(
+                                    text = "${(food.caloriesPer100g * factor).roundToInt()} kcal · P ${(food.proteinPer100g * factor).roundToInt()}g · G ${(food.carbsPer100g * factor).roundToInt()}g · L ${(food.fatPer100g * factor).roundToInt()}g · Fibres ${(food.fiberPer100g * factor).roundToInt()}g",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = viewModel::resumeScanning,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Re-scanner")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            viewModel.logScannedFood(
+                                                food = food,
+                                                date = date,
+                                                mealType = selectedMealType,
+                                                quantityGrams = grams,
+                                                onSaved = onBack
+                                            )
+                                        },
+                                        enabled = grams > 0,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Ajouter")
+                                    }
                                 }
                             }
                         }
@@ -305,18 +406,19 @@ fun BarcodeScannerScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Ce code-barres n'est pas encore sur Open Food Facts.",
-                                style = MaterialTheme.typography.bodySmall
+                                text = "Absent d'Open Food Facts, USDA et UPCitemdb. Prends son étiquette nutritionnelle ou ton plat en photo IA !",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = viewModel::resumeScanning,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Réessayer") }
-                                Button(
                                     onClick = onFallbackManual,
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Saisie manuelle") }
+                                ) { Text("Manuel") }
+                                Button(
+                                    onClick = onFallbackPhotoAi,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Photo IA") }
                             }
                         }
                     }

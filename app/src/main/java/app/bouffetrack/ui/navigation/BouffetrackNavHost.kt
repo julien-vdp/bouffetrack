@@ -144,6 +144,10 @@ fun BouffetrackAppRoot() {
                     onFallbackManual = {
                         navController.popBackStack()
                         navController.navigate("add/$date/${meal.name}")
+                    },
+                    onFallbackPhotoAi = {
+                        navController.popBackStack()
+                        navController.navigate("photo/$date/${meal.name}")
                     }
                 )
             }

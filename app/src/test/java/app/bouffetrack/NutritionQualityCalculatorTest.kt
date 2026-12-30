@@ -76,6 +76,7 @@ class NutritionQualityCalculatorTest {
                 carbsGrams = 130.0,
                 sugarsGrams = 80.0,
                 fatGrams = 48.0,
+                saturatedFatGrams = 22.0,
                 fiberGrams = 2.0,
                 saltGrams = 2.0,
                 nutriScore = NutriScore.E,

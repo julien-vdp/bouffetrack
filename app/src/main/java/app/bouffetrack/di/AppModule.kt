@@ -2,6 +2,8 @@ package app.bouffetrack.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.bouffetrack.data.local.BouffetrackDatabase
 import app.bouffetrack.data.local.dao.FoodItemDao
 import app.bouffetrack.data.local.dao.MealEntryDao
@@ -48,6 +50,14 @@ object AppModule {
         }
     }
 
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE food_items ADD COLUMN packageQuantityGrams REAL")
+            db.execSQL("ALTER TABLE food_items ADD COLUMN servingQuantityGrams REAL")
+            db.execSQL("ALTER TABLE food_items ADD COLUMN packageLabel TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): BouffetrackDatabase =
@@ -55,7 +65,7 @@ object AppModule {
             context,
             BouffetrackDatabase::class.java,
             "bouffetrack.db"
-        ).build()
+        ).addMigrations(MIGRATION_1_2).build()
 
     @Provides
     fun provideFoodItemDao(db: BouffetrackDatabase): FoodItemDao = db.foodItemDao()
