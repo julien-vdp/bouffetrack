@@ -32,6 +32,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,6 +58,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.BuildConfig
 import app.bouffetrack.data.health.HealthConnectManager
+import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.ui.theme.Nova1Color
@@ -70,6 +72,7 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val healthStatus by viewModel.healthStatus.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val feedback by viewModel.savedFeedback.collectAsStateWithLifecycle()
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
@@ -525,17 +528,71 @@ fun SettingsScreen(
                                 Text(
                                     text = "Nouvelle version disponible : ${rel.tagName}",
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
-                                OutlinedButton(
-                                    onClick = {
-                                        val url = rel.apkDownloadUrl ?: rel.htmlUrl
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text("Télécharger l'APK (${rel.tagName})")
+                                when (val dl = downloadState) {
+                                    is ApkDownloadState.Idle -> {
+                                        Button(
+                                            onClick = { viewModel.startInAppUpdate(rel) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Text("Mettre à jour directement (${rel.tagName})")
+                                        }
+                                    }
+
+                                    is ApkDownloadState.Downloading -> {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = "Préparation de ${dl.tagName}… ${dl.progressPercent}% (${"%.1f".format(dl.downloadedMb)} / ${"%.1f".format(dl.totalMb)} Mo)",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            LinearProgressIndicator(
+                                                progress = { dl.progressPercent / 100f },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+
+                                    is ApkDownloadState.ReadyToInstall -> {
+                                        if (dl.needsUnknownSourcesPermission) {
+                                            Text(
+                                                text = "Autorise une seule fois Bouffetrack à installer ses propres mises à jour, puis clique sur Installer.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            OutlinedButton(
+                                                onClick = viewModel::openInstallPermissionSettings,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Text("1. Autoriser les mises à jour internes")
+                                            }
+                                        }
+                                        Button(
+                                            onClick = viewModel::installDownloadedUpdate,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Text("Installer ${dl.tagName} maintenant")
+                                        }
+                                    }
+
+                                    is ApkDownloadState.Error -> {
+                                        Text(
+                                            text = dl.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                        OutlinedButton(
+                                            onClick = { viewModel.startInAppUpdate(rel) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Text("Réessayer la mise à jour")
+                                        }
+                                    }
                                 }
                             } else {
                                 Text(

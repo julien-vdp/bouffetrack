@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -37,7 +38,9 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,7 +50,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,7 +77,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.R
 import app.bouffetrack.data.health.HealthConnectManager
+import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyHealthMetrics
+import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
@@ -194,6 +201,20 @@ fun TodayScreen(
                             label = { Text("Revenir à aujourd'hui") }
                         )
                     }
+                }
+            }
+
+            // Automatic in-app update banner when a newer GitHub release is detected
+            state.availableUpdate?.let { release ->
+                item {
+                    InAppUpdateBanner(
+                        release = release,
+                        downloadState = state.updateDownloadState,
+                        onStartUpdate = viewModel::startAvailableUpdate,
+                        onInstallReady = viewModel::installDownloadedUpdate,
+                        onOpenPermission = viewModel::openInstallPermissionSettings,
+                        onDismiss = viewModel::dismissUpdateBanner
+                    )
                 }
             }
 
@@ -396,6 +417,116 @@ fun TodayScreen(
             },
             onOpenFullHistory = onOpenHistoryTab
         )
+    }
+}
+
+@Composable
+private fun InAppUpdateBanner(
+    release: GitHubReleaseInfo,
+    downloadState: ApkDownloadState,
+    onStartUpdate: () -> Unit,
+    onInstallReady: () -> Unit,
+    onOpenPermission: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "Mise à jour ${release.tagName} dispo",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(26.dp)) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Fermer",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            when (downloadState) {
+                is ApkDownloadState.Idle -> {
+                    Button(
+                        onClick = onStartUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Mettre à jour en 1 tap")
+                    }
+                }
+
+                is ApkDownloadState.Downloading -> {
+                    Text(
+                        text = "Téléchargement en cours… ${downloadState.progressPercent}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    LinearProgressIndicator(
+                        progress = { downloadState.progressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                is ApkDownloadState.ReadyToInstall -> {
+                    if (downloadState.needsUnknownSourcesPermission) {
+                        OutlinedButton(
+                            onClick = onOpenPermission,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Autoriser l'installation interne (1 fois)")
+                        }
+                    }
+                    Button(
+                        onClick = onInstallReady,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Installer ${downloadState.tagName} maintenant")
+                    }
+                }
+
+                is ApkDownloadState.Error -> {
+                    Text(
+                        text = downloadState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedButton(
+                        onClick = onStartUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Réessayer")
+                    }
+                }
+            }
+        }
     }
 }
 

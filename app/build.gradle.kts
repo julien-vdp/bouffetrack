@@ -15,8 +15,8 @@ android {
         applicationId = "app.bouffetrack"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 5
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.5.0"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 6
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -124,6 +124,7 @@ dependencies {
 
     implementation(libs.androidx.health.connect)
     implementation(libs.guava)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
 }

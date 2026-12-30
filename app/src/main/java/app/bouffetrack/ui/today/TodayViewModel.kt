@@ -5,11 +5,15 @@ import androidx.lifecycle.viewModelScope
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.remote.GeminiCoachAdvisor
+import app.bouffetrack.data.remote.GitHubUpdateChecker
 import app.bouffetrack.data.repository.NutritionRepository
+import app.bouffetrack.data.update.ApkDownloadState
+import app.bouffetrack.data.update.ApkInAppUpdater
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
+import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
@@ -47,7 +51,9 @@ data class TodayUiState(
     val healthStatus: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
     val healthConnected: Boolean = false,
     val healthMetrics: DailyHealthMetrics? = null,
-    val coach: CoachUiState = CoachUiState()
+    val coach: CoachUiState = CoachUiState(),
+    val availableUpdate: GitHubReleaseInfo? = null,
+    val updateDownloadState: ApkDownloadState = ApkDownloadState.Idle
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,7 +62,9 @@ class TodayViewModel @Inject constructor(
     private val repository: NutritionRepository,
     private val healthConnectManager: HealthConnectManager,
     private val coachAdvisor: GeminiCoachAdvisor,
-    preferencesRepository: UserPreferencesRepository
+    private val updateChecker: GitHubUpdateChecker,
+    private val apkUpdater: ApkInAppUpdater,
+    private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
     private val selectedDateFlow = MutableStateFlow(LocalDate.now())
@@ -67,6 +75,7 @@ class TodayViewModel @Inject constructor(
     private val coachAiFeedbackFlow = MutableStateFlow<String?>(null)
     private val coachAiLoadingFlow = MutableStateFlow(false)
     private val coachAiErrorFlow = MutableStateFlow<String?>(null)
+    private val availableUpdateFlow = MutableStateFlow<GitHubReleaseInfo?>(null)
 
     private val summaryFlow = selectedDateFlow.flatMapLatest { date ->
         repository.observeDailySummary(date.toString())
@@ -74,6 +83,7 @@ class TodayViewModel @Inject constructor(
 
     init {
         refreshHealthMetrics()
+        checkUpdateSilently()
     }
 
     private val mainDataFlow = combine(
@@ -105,8 +115,10 @@ class TodayViewModel @Inject constructor(
     val uiState: StateFlow<TodayUiState> = combine(
         mainDataFlow,
         healthDataFlow,
-        coachAiFlow
-    ) { main, health, coachAi ->
+        coachAiFlow,
+        availableUpdateFlow,
+        apkUpdater.state
+    ) { main, health, coachAi, update, dlState ->
         val mood = StreakCalculator.determineDailyMood(
             summary = main.summary,
             goals = main.goals,
@@ -134,13 +146,47 @@ class TodayViewModel @Inject constructor(
                 aiFeedback = coachAi.first,
                 isLoadingAi = coachAi.second,
                 aiError = coachAi.third
-            )
+            ),
+            availableUpdate = update,
+            updateDownloadState = dlState
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = TodayUiState()
     )
+
+    private fun checkUpdateSilently() {
+        viewModelScope.launch {
+            val repo = preferencesRepository.getSettings().githubRepo
+            if (!repo.contains("/")) return@launch
+            updateChecker.checkLatestRelease(repo)
+                .onSuccess { info ->
+                    if (info.isNewerThanCurrent) {
+                        availableUpdateFlow.value = info
+                    }
+                }
+        }
+    }
+
+    fun startAvailableUpdate() {
+        val release = availableUpdateFlow.value ?: return
+        viewModelScope.launch {
+            apkUpdater.downloadAndTriggerInstall(release)
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        apkUpdater.installDownloadedApk()
+    }
+
+    fun openInstallPermissionSettings() {
+        apkUpdater.openInstallPermissionSettings()
+    }
+
+    fun dismissUpdateBanner() {
+        availableUpdateFlow.value = null
+    }
 
     fun askCoachAiFeedback() {
         val snapshot = uiState.value

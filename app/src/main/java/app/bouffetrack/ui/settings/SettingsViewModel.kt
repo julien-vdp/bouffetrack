@@ -6,6 +6,8 @@ import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.UserSettings
 import app.bouffetrack.data.remote.GitHubUpdateChecker
+import app.bouffetrack.data.update.ApkDownloadState
+import app.bouffetrack.data.update.ApkInAppUpdater
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
@@ -35,7 +37,8 @@ data class HealthConnectUiStatus(
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val updateChecker: GitHubUpdateChecker,
-    private val healthConnectManager: HealthConnectManager
+    private val healthConnectManager: HealthConnectManager,
+    private val apkUpdater: ApkInAppUpdater
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = preferencesRepository.settingsFlow.stateIn(
@@ -43,6 +46,8 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = UserSettings()
     )
+
+    val downloadState: StateFlow<ApkDownloadState> = apkUpdater.state
 
     private val _healthStatus = MutableStateFlow(HealthConnectUiStatus())
     val healthStatus: StateFlow<HealthConnectUiStatus> = _healthStatus.asStateFlow()
@@ -122,6 +127,20 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
         }
+    }
+
+    fun startInAppUpdate(release: GitHubReleaseInfo) {
+        viewModelScope.launch {
+            apkUpdater.downloadAndTriggerInstall(release)
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        apkUpdater.installDownloadedApk()
+    }
+
+    fun openInstallPermissionSettings() {
+        apkUpdater.openInstallPermissionSettings()
     }
 
     fun clearFeedback() {
