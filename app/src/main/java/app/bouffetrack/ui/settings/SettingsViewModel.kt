@@ -3,6 +3,7 @@ package app.bouffetrack.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.bouffetrack.data.health.HealthConnectManager
+import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.UserSettings
 import app.bouffetrack.data.remote.GitHubUpdateChecker
@@ -96,6 +97,13 @@ class SettingsViewModel @Inject constructor(
             } else {
                 "Mode Coach neutre activé."
             }
+        }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(mode)
+            _savedFeedback.value = "Thème ${mode.labelFr.lowercase()} appliqué."
         }
     }
 

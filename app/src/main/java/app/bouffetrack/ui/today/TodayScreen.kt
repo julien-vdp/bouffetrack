@@ -1,11 +1,8 @@
 package app.bouffetrack.ui.today
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -35,21 +34,18 @@ import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DinnerDining
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
-import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,24 +56,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.bouffetrack.R
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyHealthMetrics
@@ -88,17 +81,20 @@ import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
+import app.bouffetrack.ui.components.CoachCinematicBanner
+import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
-import app.bouffetrack.ui.components.coachDrawableForMood
-import app.bouffetrack.ui.theme.AmberWarm
-import app.bouffetrack.ui.theme.ForestDeep
-import app.bouffetrack.ui.theme.ForestMid
-import app.bouffetrack.ui.theme.SageGreen
-import app.bouffetrack.ui.theme.SlateBlue
-import app.bouffetrack.ui.theme.Terracotta
+import app.bouffetrack.ui.components.coachSceneForMood
+import app.bouffetrack.ui.theme.CoralFlame
+import app.bouffetrack.ui.theme.ElectricCyan
+import app.bouffetrack.ui.theme.MintSpark
+import app.bouffetrack.ui.theme.OnVoltLime
+import app.bouffetrack.ui.theme.SolarAmber
+import app.bouffetrack.ui.theme.VoltLime
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -118,6 +114,7 @@ fun TodayScreen(
     val isToday = state.selectedDate == LocalDate.now()
     val defaultMeal = defaultMealForCurrentHour()
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
+    var manualSceneOffset by remember { mutableIntStateOf(-1) }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -129,285 +126,403 @@ fun TodayScreen(
         viewModel.refreshHealthMetrics()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Brand & Date Header
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Contextual Coach Karim scene: morning shower, post-football active day, or mood-driven
+    val autoCoachScene = remember(state.coach.mood, state.summary.entries.size, state.healthMetrics) {
+        val hour = LocalTime.now().hour
+        val activeBurned = state.healthMetrics?.activeCaloriesBurned ?: 0.0
+        val steps = state.healthMetrics?.steps ?: 0L
+        when {
+            activeBurned >= 250.0 || steps >= 6000L -> CoachScene.FOOTBALL
+            hour in 5..11 && state.summary.entries.size <= 1 -> CoachScene.SHOWER
+            state.coach.mood == CoachMood.STRICT -> CoachScene.STRICT
+            state.coach.mood == CoachMood.FIRE -> CoachScene.FIRE
+            state.coach.mood == CoachMood.PROUD -> CoachScene.PROUD
+            else -> coachSceneForMood(state.coach.mood)
+        }
+    }
+    val displayedScene = if (manualSceneOffset >= 0) {
+        CoachScene.entries[manualSceneOffset % CoachScene.entries.size]
+    } else {
+        autoCoachScene
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Expressive Android Top Header (Date + Streak Pill + Day Switcher)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "BOUFFETRACK",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (isToday) "Aujourd'hui" else state.selectedDate.format(dateHeaderFormatter)
+                                .replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        // Streak flame badge
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = CoralFlame.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, CoralFlame.copy(alpha = 0.35f))
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_brand_badge),
-                                contentDescription = "Bouffetrack",
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                            Column {
-                                Text(
-                                    text = "Bouffetrack",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = CoralFlame,
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Suivi global & qualité",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "${state.coach.streak.currentStreakDays}j",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Black,
+                                    color = CoralFlame
                                 )
                             }
                         }
+
+                        // Compact day switcher pill
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp
+                            shape = RoundedCornerShape(100.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = viewModel::previousDay,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.ChevronLeft, contentDescription = "Jour précédent")
+                                    Icon(
+                                        Icons.Default.ChevronLeft,
+                                        contentDescription = "Jour précédent",
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                                Text(
-                                    text = if (isToday) "Aujourd'hui" else state.selectedDate.format(dateHeaderFormatter)
-                                        .replaceFirstChar { it.uppercase() },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
                                 IconButton(
                                     onClick = viewModel::nextDay,
                                     enabled = !isToday,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.ChevronRight, contentDescription = "Jour suivant")
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = "Jour suivant",
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
                     }
-                    if (!isToday) {
-                        AssistChip(
-                            onClick = viewModel::selectToday,
-                            label = { Text("Revenir à aujourd'hui") }
-                        )
-                    }
                 }
-            }
 
-            // Automatic in-app update banner when a newer GitHub release is detected
-            state.availableUpdate?.let { release ->
-                item {
-                    InAppUpdateBanner(
-                        release = release,
-                        downloadState = state.updateDownloadState,
-                        onStartUpdate = viewModel::startAvailableUpdate,
-                        onInstallReady = viewModel::installDownloadedUpdate,
-                        onOpenPermission = viewModel::openInstallPermissionSettings,
-                        onDismiss = viewModel::dismissUpdateBanner
+                if (!isToday) {
+                    AssistChip(
+                        onClick = viewModel::selectToday,
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("Revenir à aujourd'hui") }
                     )
                 }
             }
+        }
 
-            // Botanical Dark-Forest Hero Card (Calories + Quality + Macros)
+        // 2. Automatic 1-tap In-App Update Banner
+        state.availableUpdate?.let { release ->
             item {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(ForestDeep, ForestMid)
-                                )
-                            )
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CalorieProgressRing(
-                                consumedKcal = state.summary.totalCalories,
-                                goalKcal = state.goals.caloriesKcal,
-                                size = 118.dp,
-                                onDarkSurface = true
-                            )
-                            Spacer(Modifier.width(16.dp))
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val remaining = (state.goals.caloriesKcal - state.summary.totalCalories).roundToInt()
-                                Text(
-                                    text = if (remaining >= 0) "$remaining kcal" else "+${-remaining} kcal",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = if (remaining >= 0) "restantes aujourd'hui" else "au-dessus de l'objectif",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
-                                HeroQualityBadges(
-                                    qualityScore = state.summary.qualityScore,
-                                    totalSugars = state.summary.totalSugars,
-                                    totalSalt = state.summary.totalSalt,
-                                    hasEntries = state.summary.entries.isNotEmpty()
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            MacroProgressBar(
-                                label = "Protéines",
-                                currentGrams = state.summary.totalProtein,
-                                goalGrams = state.goals.proteinGrams,
-                                color = Color(0xFF9CD4FF),
-                                onDarkSurface = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MacroProgressBar(
-                                label = "Glucides",
-                                currentGrams = state.summary.totalCarbs,
-                                goalGrams = state.goals.carbsGrams,
-                                color = Color(0xFFFFD178),
-                                onDarkSurface = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            MacroProgressBar(
-                                label = "Lipides",
-                                currentGrams = state.summary.totalFat,
-                                goalGrams = state.goals.fatGrams,
-                                color = Color(0xFFFFA88C),
-                                onDarkSurface = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MacroProgressBar(
-                                label = "Fibres",
-                                currentGrams = state.summary.totalFiber,
-                                goalGrams = state.goals.fiberGrams,
-                                color = Color(0xFFA7F0B5),
-                                onDarkSurface = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Coach Karim Gamification & AI Feedback Card
-            item {
-                CoachKarimCard(
-                    coach = state.coach,
-                    onAskAi = viewModel::askCoachAiFeedback
-                )
-            }
-
-            // Google Health (Health Connect) compact activity & weight card
-            if (state.healthStatus == HealthConnectStatus.AVAILABLE) {
-                item {
-                    if (state.healthConnected && state.healthMetrics != null) {
-                        HealthConnectDailyCard(
-                            metrics = state.healthMetrics!!,
-                            consumedCalories = state.summary.totalCalories,
-                            onRefresh = viewModel::refreshHealthMetrics
-                        )
-                    } else if (!state.healthConnected) {
-                        HealthConnectConnectBanner(
-                            onConnectClick = {
-                                healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
-                            }
-                        )
-                    }
-                }
-            }
-
-            // 3 Illustrated Quick-Action Cards (Photo IA / Scanner / Saisir)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickAddVisualCard(
-                        title = "Photo IA",
-                        subtitle = "Analyser le plat",
-                        imageRes = R.drawable.img_card_photo_ai,
-                        onClick = { onOpenPhotoAi(dateStr, defaultMeal) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickAddVisualCard(
-                        title = "Scanner",
-                        subtitle = "Code-barres",
-                        imageRes = R.drawable.img_card_barcode,
-                        onClick = { onOpenScanner(dateStr, defaultMeal) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickAddVisualCard(
-                        title = "À la main",
-                        subtitle = "Saisie & Ciqual",
-                        imageRes = R.drawable.img_card_manual,
-                        onClick = { onOpenSearch(dateStr, defaultMeal) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Meal Sections (each '+' opens the unified AddDishModalSheet!)
-            items(MealType.entries) { mealType ->
-                val mealEntries = state.summary.entries.filter { it.mealType == mealType }
-                MealSectionCard(
-                    mealType = mealType,
-                    entries = mealEntries,
-                    onAddClick = { addSheetMeal = mealType },
-                    onDuplicate = viewModel::duplicateEntryToToday,
-                    onDelete = { viewModel.deleteEntry(it.id) }
+                InAppUpdateBanner(
+                    release = release,
+                    downloadState = state.updateDownloadState,
+                    onStartUpdate = viewModel::startAvailableUpdate,
+                    onInstallReady = viewModel::installDownloadedUpdate,
+                    onOpenPermission = viewModel::openInstallPermissionSettings,
+                    onDismiss = viewModel::dismissUpdateBanner
                 )
             }
         }
 
-        // Prominent Floating CTA to add a dish with all 3 modes + History
-        ExtendedFloatingActionButton(
-            onClick = { addSheetMeal = defaultMeal },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Ajouter un plat", fontWeight = FontWeight.Bold) },
-            containerColor = Terracotta,
-            contentColor = Color.White,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        )
+        // 3. Asymmetric Material 3 Expressive Bento Dashboard (Calories Gauge + Nutrition Score + Google Health)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(216.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Left Large Bento Tile: Expressive Calorie Arc
+                Surface(
+                    modifier = Modifier
+                        .weight(1.18f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    )
+                ) {
+                    val remaining = (state.goals.caloriesKcal - state.summary.totalCalories).roundToInt()
+                    val isOver = remaining < 0
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Énergie",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = if (isOver) CoralFlame.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = if (isOver) "+${-remaining}" else "$remaining rest.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isOver) CoralFlame else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        CalorieProgressRing(
+                            consumedKcal = state.summary.totalCalories,
+                            goalKcal = state.goals.caloriesKcal,
+                            size = 128.dp,
+                            onDarkSurface = false
+                        )
+
+                        Text(
+                            text = "Sucres ${state.summary.totalSugars.roundToInt()}g · Sel ${"%.1f".format(state.summary.totalSalt)}g",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Right Stacked Bento Column: Nutrition Score + Google Health
+                Column(
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Top Right Tile: Nutrition Score /100
+                    val hasEntries = state.summary.entries.isNotEmpty()
+                    val score = state.summary.qualityScore
+                    val scoreAccent = when {
+                        !hasEntries -> MaterialTheme.colorScheme.onSurfaceVariant
+                        score >= 75 -> MintSpark
+                        score >= 55 -> SolarAmber
+                        else -> CoralFlame
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, scoreAccent.copy(alpha = 0.30f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(13.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Score nutrition",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = if (hasEntries) "$score" else "—",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = scoreAccent
+                                )
+                                if (hasEntries) {
+                                    Text(
+                                        text = "/100",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 5.dp, start = 2.dp)
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            ) {
+                                if (hasEntries) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((score / 100f).coerceIn(0.05f, 1f))
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(scoreAccent)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Right Tile: Google Health Activity (or 1-tap connect)
+                    HealthBentoTile(
+                        status = state.healthStatus,
+                        connected = state.healthConnected,
+                        metrics = state.healthMetrics,
+                        onConnect = {
+                            healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
+                        },
+                        onRefresh = viewModel::refreshHealthMetrics,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            }
+        }
+
+        // 4. Expressive 2x2 Macro Bento Grid
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MacroBentoTile(
+                        label = "Protéines",
+                        currentGrams = state.summary.totalProtein,
+                        goalGrams = state.goals.proteinGrams,
+                        color = ElectricCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MacroBentoTile(
+                        label = "Glucides",
+                        currentGrams = state.summary.totalCarbs,
+                        goalGrams = state.goals.carbsGrams,
+                        color = SolarAmber,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MacroBentoTile(
+                        label = "Lipides",
+                        currentGrams = state.summary.totalFat,
+                        goalGrams = state.goals.fatGrams,
+                        color = CoralFlame,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MacroBentoTile(
+                        label = "Fibres",
+                        currentGrams = state.summary.totalFiber,
+                        goalGrams = state.goals.fiberGrams,
+                        color = MintSpark,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // 5. Full-Bleed Cinematic Coach Karim Card (Dynamic Scenes + AI Advice + Scene Switcher)
+        item {
+            CoachKarimCinematicSection(
+                coach = state.coach,
+                scene = displayedScene,
+                onCycleScene = {
+                    val currentIndex = CoachScene.entries.indexOf(displayedScene)
+                    manualSceneOffset = (currentIndex + 1) % CoachScene.entries.size
+                },
+                onAskAi = viewModel::askCoachAiFeedback
+            )
+        }
+
+        // 6. Compact Express Quick-Add Pill Strip (Photo IA / Scanner / Manuel)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExpressActionPill(
+                    icon = Icons.Default.CameraAlt,
+                    label = "Photo IA",
+                    accent = MaterialTheme.colorScheme.primary,
+                    highlighted = true,
+                    onClick = { onOpenPhotoAi(dateStr, defaultMeal) },
+                    modifier = Modifier.weight(1.1f)
+                )
+                ExpressActionPill(
+                    icon = Icons.Default.QrCodeScanner,
+                    label = "Scanner",
+                    accent = ElectricCyan,
+                    highlighted = false,
+                    onClick = { onOpenScanner(dateStr, defaultMeal) },
+                    modifier = Modifier.weight(1f)
+                )
+                ExpressActionPill(
+                    icon = Icons.Default.EditNote,
+                    label = "Manuel",
+                    accent = MintSpark,
+                    highlighted = false,
+                    onClick = { onOpenSearch(dateStr, defaultMeal) },
+                    modifier = Modifier.weight(0.95f)
+                )
+            }
+        }
+
+        // 7. Meal Sections
+        items(MealType.entries) { mealType ->
+            val mealEntries = state.summary.entries.filter { it.mealType == mealType }
+            MealSectionCard(
+                mealType = mealType,
+                entries = mealEntries,
+                onAddClick = { addSheetMeal = mealType },
+                onDuplicate = viewModel::duplicateEntryToToday,
+                onDelete = { viewModel.deleteEntry(it.id) }
+            )
+        }
     }
 
-    // Unified Add Dish Sheet (Photo IA / Code-barres / Saisie à la main + Historique 1 tap)
+    // Unified Add Dish Sheet (triggered by any meal '+' button)
     addSheetMeal?.let { meal ->
         AddDishModalSheet(
             initialMealType = meal,
@@ -425,6 +540,303 @@ fun TodayScreen(
 }
 
 @Composable
+private fun MacroBentoTile(
+    label: String,
+    currentGrams: Double,
+    goalGrams: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
+            MacroProgressBar(
+                label = label,
+                currentGrams = currentGrams,
+                goalGrams = goalGrams,
+                color = color,
+                onDarkSurface = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun HealthBentoTile(
+    status: HealthConnectStatus,
+    connected: Boolean,
+    metrics: DailyHealthMetrics?,
+    onConnect: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(enabled = status == HealthConnectStatus.AVAILABLE) {
+            if (connected) onRefresh() else onConnect()
+        },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.28f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(13.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = CoralFlame,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Santé",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (connected) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = "Actualiser",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            if (connected && metrics != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.DirectionsWalk,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "%,d".format(Locale.FRANCE, metrics.steps),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = "${metrics.activeCaloriesBurned.roundToInt()} kcal act." +
+                            (metrics.latestWeightKg?.let { " · ${"%.1f".format(Locale.FRANCE, it)}kg" } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else if (status == HealthConnectStatus.AVAILABLE) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Connecter",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ElectricCyan
+                    )
+                    Text(
+                        text = "Google Health",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Text(
+                    text = "Non dispo",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoachKarimCinematicSection(
+    coach: CoachUiState,
+    scene: CoachScene,
+    onCycleScene: () -> Unit,
+    onAskAi: () -> Unit
+) {
+    val message = coach.aiFeedback ?: coach.instantMessage
+    val coachTitle = if (coach.flirtyMode) "Coach Karim" else "Coach Nutrition"
+    val accent = when (coach.mood) {
+        CoachMood.STRICT -> CoralFlame
+        CoachMood.FIRE -> SolarAmber
+        CoachMood.PROUD -> MintSpark
+        CoachMood.DEFAULT -> VoltLime
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        CoachCinematicBanner(
+            scene = scene,
+            eyebrow = "${scene.moodTag} · ${coach.focusBadge}",
+            title = coachTitle,
+            message = message,
+            height = 216.dp,
+            accentColor = accent,
+            trailingTopContent = {
+                Surface(
+                    onClick = onCycleScene,
+                    shape = RoundedCornerShape(100.dp),
+                    color = Color(0xAA0B0E0D),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Shuffle,
+                            contentDescription = "Changer de scène",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = scene.labelFr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            },
+            bottomActionContent = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = Color(0x990B0E0D),
+                        shape = RoundedCornerShape(100.dp)
+                    ) {
+                        Text(
+                            text = "${coach.streak.rankLabel} · ${coach.streak.totalLoggedDays}j",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = onAskAi,
+                        enabled = !coach.isLoadingAi,
+                        shape = RoundedCornerShape(100.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoltLime,
+                            contentColor = OnVoltLime
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        if (coach.isLoadingAi) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = OnVoltLime
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Analyse...", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (coach.aiFeedback != null) "Autre conseil" else "Conseil IA",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+        )
+
+        coach.aiError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpressActionPill(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(50.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            1.dp,
+            if (highlighted) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else accent,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun InAppUpdateBanner(
     release: GitHubReleaseInfo,
     downloadState: ApkDownloadState,
@@ -433,10 +845,11 @@ private fun InAppUpdateBanner(
     onOpenPermission: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -457,9 +870,9 @@ private fun InAppUpdateBanner(
                         tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Mise à jour ${release.tagName} dispo",
+                        text = "Mise à jour ${release.tagName} prête",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
@@ -478,15 +891,15 @@ private fun InAppUpdateBanner(
                     Button(
                         onClick = onStartUpdate,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Mettre à jour en 1 tap")
+                        Text("Mettre à jour en 1 tap", fontWeight = FontWeight.Bold)
                     }
                 }
 
                 is ApkDownloadState.Downloading -> {
                     Text(
-                        text = "Téléchargement en cours… ${downloadState.progressPercent}%",
+                        text = "Téléchargement… ${downloadState.progressPercent}%",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -501,7 +914,7 @@ private fun InAppUpdateBanner(
                         OutlinedButton(
                             onClick = onOpenPermission,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Autoriser l'installation interne (1 fois)")
                         }
@@ -509,9 +922,9 @@ private fun InAppUpdateBanner(
                     Button(
                         onClick = onInstallReady,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Installer ${downloadState.tagName} maintenant")
+                        Text("Installer ${downloadState.tagName} maintenant", fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -524,436 +937,11 @@ private fun InAppUpdateBanner(
                     OutlinedButton(
                         onClick = onStartUpdate,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Réessayer")
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoachKarimCard(
-    coach: CoachUiState,
-    onAskAi: () -> Unit
-) {
-    val message = coach.aiFeedback ?: coach.instantMessage
-    val coachTitle = if (coach.flirtyMode) "Coach Karim" else "Coach Nutrition"
-    val moodRingColor = when (coach.mood) {
-        CoachMood.STRICT -> Terracotta
-        CoachMood.FIRE -> AmberWarm
-        CoachMood.PROUD -> SageGreen
-        CoachMood.DEFAULT -> MaterialTheme.colorScheme.outlineVariant
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box {
-                    Image(
-                        painter = painterResource(id = coachDrawableForMood(coach.mood)),
-                        contentDescription = coachTitle,
-                        modifier = Modifier
-                            .size(66.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(2.dp, moodRingColor, RoundedCornerShape(20.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Surface(
-                        color = Terracotta,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                    ) {
-                        Text(
-                            text = "🔥${coach.streak.currentStreakDays}j",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = coachTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            color = moodRingColor.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = coach.focusBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (coach.mood == CoachMood.STRICT) Terracotta else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = coach.streak.rankLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Editorial speech bubble container
-            Surface(
-                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)
-                )
-            }
-
-            coach.aiError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (coach.aiFeedback != null) "Analyse nutrition IA" else "${coach.streak.totalLoggedDays} jour(s) suivis",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FilledTonalButton(
-                    onClick = onAskAi,
-                    enabled = !coach.isLoadingAi,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    if (coach.isLoadingAi) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Karim analyse...", style = MaterialTheme.typography.labelMedium)
-                    } else {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (coach.aiFeedback != null) "Nouveau conseil IA" else "Conseil IA de Karim",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HealthConnectConnectBanner(onConnectClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Terracotta.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.Favorite,
-                    contentDescription = null,
-                    tint = Terracotta,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Google Health (Health Connect)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Remonte tes pas, calories actives et poids.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            FilledTonalButton(
-                onClick = onConnectClick,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text("Connecter", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HealthConnectDailyCard(
-    metrics: DailyHealthMetrics,
-    consumedCalories: Double,
-    onRefresh: () -> Unit
-) {
-    val activeBurned = metrics.activeCaloriesBurned.roundToInt()
-    val netBalance = (consumedCalories - metrics.activeCaloriesBurned).roundToInt()
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Favorite,
-                        contentDescription = null,
-                        tint = Terracotta,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Google Health · Activité",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = "Actualiser Health Connect",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HealthMetricPill(
-                    icon = Icons.Default.DirectionsWalk,
-                    label = "Pas",
-                    value = "%,d".format(Locale.FRANCE, metrics.steps),
-                    tint = SageGreen,
-                    modifier = Modifier.weight(1f)
-                )
-                HealthMetricPill(
-                    icon = Icons.Default.LocalFireDepartment,
-                    label = "Actives",
-                    value = "$activeBurned kcal",
-                    tint = Terracotta,
-                    modifier = Modifier.weight(1f)
-                )
-                HealthMetricPill(
-                    icon = Icons.Default.MonitorWeight,
-                    label = "Poids",
-                    value = metrics.latestWeightKg?.let { "%.1f kg".format(Locale.FRANCE, it) } ?: "—",
-                    tint = SlateBlue,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (activeBurned > 0) {
-                Text(
-                    text = "Solde net (apports − actives) : $netBalance kcal",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HealthMetricPill(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = tint.copy(alpha = 0.10f)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroQualityBadges(
-    qualityScore: Int,
-    totalSugars: Double,
-    totalSalt: Double,
-    hasEntries: Boolean
-) {
-    if (!hasEntries) {
-        Surface(
-            color = Color.White.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Text(
-                text = "Ajoute un premier repas",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-            )
-        }
-        return
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-            color = Color(0xFFA7F0B5).copy(alpha = 0.22f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Text(
-                text = "Nutrition $qualityScore/100",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFDDFCE3),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-        Surface(
-            color = Color.White.copy(alpha = 0.16f),
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Text(
-                text = "Sucres ${totalSugars.roundToInt()}g · Sel ${"%.1f".format(totalSalt)}g",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickAddVisualCard(
-    title: String,
-    subtitle: String,
-    @DrawableRes imageRes: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(
-                painter = painterResource(id = imageRes),
-                contentDescription = title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(78.dp),
-                contentScale = ContentScale.Crop
-            )
-            Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -970,13 +958,16 @@ private fun MealSectionCard(
     val sectionKcal = entries.sumOf { it.caloriesKcal }.roundToInt()
     val (mealIcon, mealTint) = mealVisual(mealType)
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -988,9 +979,9 @@ private fun MealSectionCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(mealTint.copy(alpha = 0.15f)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(mealTint.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1004,22 +995,20 @@ private fun MealSectionCard(
                         Text(
                             text = mealType.labelFr,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "$sectionKcal kcal",
+                            text = if (entries.isEmpty()) "Aucun plat" else "${entries.size} élément(s) · $sectionKcal kcal",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Surface(
-                    shape = CircleShape,
+                    onClick = onAddClick,
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAddClick)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1032,28 +1021,27 @@ private fun MealSectionCard(
                 }
             }
 
-            if (entries.isEmpty()) {
-                Text(
-                    text = "Appuie sur + pour scanner, photographier ou saisir.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, start = 52.dp)
-                )
-            } else {
-                entries.forEachIndexed { idx, entry ->
-                    if (idx > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                    } else {
-                        Spacer(Modifier.height(10.dp))
+            if (entries.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    entries.forEachIndexed { idx, entry ->
+                        val shape = when {
+                            entries.size == 1 -> RoundedCornerShape(18.dp)
+                            idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                            idx == entries.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                            else -> RoundedCornerShape(6.dp)
+                        }
+                        Surface(
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            MealEntryRow(
+                                entry = entry,
+                                onDuplicate = { onDuplicate(entry) },
+                                onDelete = { onDelete(entry) }
+                            )
+                        }
                     }
-                    MealEntryRow(
-                        entry = entry,
-                        onDuplicate = { onDuplicate(entry) },
-                        onDelete = { onDelete(entry) }
-                    )
                 }
             }
         }
@@ -1061,10 +1049,10 @@ private fun MealSectionCard(
 }
 
 private fun mealVisual(mealType: MealType): Pair<ImageVector, Color> = when (mealType) {
-    MealType.BREAKFAST -> Icons.Default.BakeryDining to AmberWarm
-    MealType.LUNCH -> Icons.Default.LunchDining to SageGreen
-    MealType.DINNER -> Icons.Default.DinnerDining to SlateBlue
-    MealType.SNACK -> Icons.Default.Cookie to Terracotta
+    MealType.BREAKFAST -> Icons.Default.BakeryDining to SolarAmber
+    MealType.LUNCH -> Icons.Default.LunchDining to MintSpark
+    MealType.DINNER -> Icons.Default.DinnerDining to ElectricCyan
+    MealType.SNACK -> Icons.Default.Cookie to CoralFlame
 }
 
 @Composable
@@ -1074,28 +1062,30 @@ private fun MealEntryRow(
     onDelete: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = entry.foodName,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${entry.quantityGrams.roundToInt()}g · ${entry.caloriesKcal.roundToInt()} kcal · P ${entry.proteinGrams.roundToInt()}g · G ${entry.carbsGrams.roundToInt()}g · L ${entry.fatGrams.roundToInt()}g",
-                style = MaterialTheme.typography.bodySmall,
+                text = "${entry.quantityGrams.roundToInt()}g · P ${entry.proteinGrams.roundToInt()}g · G ${entry.carbsGrams.roundToInt()}g · L ${entry.fatGrams.roundToInt()}g",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NutriScoreBadge(entry.nutriScore)
                 NovaBadge(entry.novaGroup)
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Text(
                         text = entry.source.labelFr,
@@ -1105,18 +1095,34 @@ private fun MealEntryRow(
                 }
             }
         }
-        IconButton(onClick = onDuplicate) {
+
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "${entry.caloriesKcal.roundToInt()}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "kcal",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onDuplicate, modifier = Modifier.size(32.dp)) {
             Icon(
                 Icons.Default.ContentCopy,
                 contentDescription = "Dupliquer",
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
             Icon(
                 Icons.Default.DeleteOutline,
                 contentDescription = "Supprimer",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.error
             )
         }
@@ -1124,7 +1130,7 @@ private fun MealEntryRow(
 }
 
 private fun defaultMealForCurrentHour(): MealType {
-    val hour = java.time.LocalTime.now().hour
+    val hour = LocalTime.now().hour
     return when (hour) {
         in 5..10 -> MealType.BREAKFAST
         in 11..15 -> MealType.LUNCH

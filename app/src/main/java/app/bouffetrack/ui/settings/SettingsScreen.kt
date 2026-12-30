@@ -3,15 +3,9 @@ package app.bouffetrack.ui.settings
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import app.bouffetrack.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,17 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,11 +58,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.BuildConfig
 import app.bouffetrack.data.health.HealthConnectManager
+import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.HealthConnectStatus
-import app.bouffetrack.ui.theme.Nova1Color
-import app.bouffetrack.ui.theme.Terracotta
+import app.bouffetrack.ui.components.CoachCinematicBanner
+import app.bouffetrack.ui.components.CoachScene
+import app.bouffetrack.ui.theme.CoralFlame
+import app.bouffetrack.ui.theme.ElectricCyan
+import app.bouffetrack.ui.theme.MintSpark
+import app.bouffetrack.ui.theme.VoltLime
 
 @Composable
 fun SettingsScreen(
@@ -109,79 +111,92 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Cinematic Coach Karim "Zone Vestiaire" Header (Post-Shower)
         item {
-            Text(
-                text = "Réglages",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold
-            )
-            feedback?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 4.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CoachCinematicBanner(
+                    scene = CoachScene.SHOWER,
+                    eyebrow = "Zone Vestiaire · v${BuildConfig.VERSION_NAME}",
+                    title = "Réglages & Coach",
+                    message = "Je sors de la douche. Profites-en pour calibrer ton thème, tes macros, Google Health et ta clé Gemini.",
+                    height = 162.dp,
+                    accentColor = VoltLime
                 )
+                feedback?.let {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = it,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // Coach Karim & 1x1 Widget Card
+        // Theme Mode & Coach Personality Expressive Block
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            SettingsBlockCard(title = "Apparence & Coach Karim") {
+                Text(
+                    text = "Thème Material 3 Expressive",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val icon = when (mode) {
+                            AppThemeMode.DARK -> Icons.Default.DarkMode
+                            AppThemeMode.LIGHT -> Icons.Default.LightMode
+                            AppThemeMode.SYSTEM -> Icons.Default.PhoneAndroid
+                        }
+                        FilterChip(
+                            selected = settings.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            shape = RoundedCornerShape(100.dp),
+                            leadingIcon = {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(mode.labelFr, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_coach_karim),
-                            contentDescription = "Coach Karim",
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Coach Karim & Widget 1×1",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Ajoute le widget 1×1 depuis ton écran d'accueil Android pour garder Karim et ta série 🔥 sous les yeux.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Personnalité Karim (taquin & charmeur)",
+                                text = "Personnalité Karim (taquin & exigeant)",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Feedbacks dragueurs légers et motivants sur tes repas et photos IA.",
+                                text = "Conseils nutrition pédagogiques avec l'humour direct de Karim. Ajoute aussi le widget 1×1 sur ton écran d'accueil.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
                         Switch(
                             checked = settings.coachFlirtyMode,
                             onCheckedChange = viewModel::setCoachFlirtyMode
@@ -193,75 +208,65 @@ fun SettingsScreen(
 
         // Google Health (Health Connect)
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Favorite, contentDescription = null, tint = Terracotta)
-                            Text(
-                                text = "Google Health (Health Connect)",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        val statusLabel = when {
-                            healthStatus.availability == HealthConnectStatus.UNAVAILABLE -> "Indisponible"
-                            healthStatus.availability == HealthConnectStatus.INSTALL_REQUIRED -> "À installer"
-                            healthStatus.hasReadAccess -> "Connecté"
-                            else -> "Non connecté"
-                        }
-                        val badgeColor = if (healthStatus.hasReadAccess) Nova1Color else Terracotta
-                        Surface(
-                            color = badgeColor.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = badgeColor,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
+            SettingsBlockCard(
+                title = "Google Health (Health Connect)",
+                trailingBadge = {
+                    val statusLabel = when {
+                        healthStatus.availability == HealthConnectStatus.UNAVAILABLE -> "Indisponible"
+                        healthStatus.availability == HealthConnectStatus.INSTALL_REQUIRED -> "À installer"
+                        healthStatus.hasReadAccess -> "Connecté"
+                        else -> "Non connecté"
                     }
-
+                    val badgeColor = if (healthStatus.hasReadAccess) MintSpark else CoralFlame
+                    Surface(
+                        color = badgeColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(100.dp)
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Favorite, contentDescription = null, tint = CoralFlame, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "Remonte automatiquement tes pas, calories actives brûlées et ton poids depuis Google Fit, montre connectée ou balance via Health Connect.",
+                        text = "Remonte tes pas, calories actives brûlées et poids depuis Google Fit, montre ou balance.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
 
-                    when (healthStatus.availability) {
-                        HealthConnectStatus.AVAILABLE -> {
-                            Button(
-                                onClick = {
-                                    healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Text(
-                                    if (healthStatus.hasReadAccess) "Gérer les autorisations Health Connect"
-                                    else "Connecter Google Health"
-                                )
-                            }
+                when (healthStatus.availability) {
+                    HealthConnectStatus.AVAILABLE -> {
+                        Button(
+                            onClick = {
+                                healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(100.dp)
+                        ) {
+                            Text(
+                                text = if (healthStatus.hasReadAccess) "Gérer les autorisations Health Connect"
+                                else "Connecter Google Health",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
 
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -269,7 +274,7 @@ fun SettingsScreen(
                                     Text(
                                         text = "Envoyer mes repas vers Health Connect",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "Partage calories et macros avec tes autres applis santé.",
@@ -288,36 +293,35 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
 
-                        HealthConnectStatus.INSTALL_REQUIRED -> {
-                            OutlinedButton(
-                                onClick = {
-                                    val uri = Uri.parse(
-                                        "market://details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}"
-                                    )
-                                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                                    runCatching { context.startActivity(intent) }.onFailure {
-                                        context.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                Uri.parse("https://play.google.com/store/apps/details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}")
-                                            )
+                    HealthConnectStatus.INSTALL_REQUIRED -> {
+                        OutlinedButton(
+                            onClick = {
+                                val uri = Uri.parse("market://details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}")
+                                val intent = Intent(Intent.ACTION_VIEW, uri)
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://play.google.com/store/apps/details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}")
                                         )
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Installer Health Connect sur le Play Store")
-                            }
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(100.dp)
+                        ) {
+                            Text("Installer Health Connect sur le Play Store")
                         }
+                    }
 
-                        HealthConnectStatus.UNAVAILABLE -> {
-                            Text(
-                                text = "Health Connect n'est pas supporté sur cette version d'Android.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+                    HealthConnectStatus.UNAVAILABLE -> {
+                        Text(
+                            text = "Health Connect n'est pas supporté sur cette version d'Android.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }
@@ -325,317 +329,328 @@ fun SettingsScreen(
 
         // Daily Goals
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Objectifs journaliers",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+            SettingsBlockCard(title = "Objectifs journaliers") {
+                OutlinedTextField(
+                    value = calories,
+                    onValueChange = { calories = it },
+                    label = { Text("Calories (kcal)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = calories,
-                        onValueChange = { calories = it },
-                        label = { Text("Calories (kcal)") },
+                        value = protein,
+                        onValueChange = { protein = it },
+                        label = { Text("Protéines (g)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = protein,
-                            onValueChange = { protein = it },
-                            label = { Text("Protéines (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                    OutlinedTextField(
+                        value = carbs,
+                        onValueChange = { carbs = it },
+                        label = { Text("Glucides (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fat,
+                        onValueChange = { fat = it },
+                        label = { Text("Lipides (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = fiber,
+                        onValueChange = { fiber = it },
+                        label = { Text("Fibres (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Button(
+                    onClick = {
+                        viewModel.saveGoals(
+                            DailyGoals(
+                                caloriesKcal = calories.toIntOrNull() ?: settings.goals.caloriesKcal,
+                                proteinGrams = protein.toIntOrNull() ?: settings.goals.proteinGrams,
+                                carbsGrams = carbs.toIntOrNull() ?: settings.goals.carbsGrams,
+                                fatGrams = fat.toIntOrNull() ?: settings.goals.fatGrams,
+                                fiberGrams = fiber.toIntOrNull() ?: settings.goals.fiberGrams
+                            )
                         )
-                        OutlinedTextField(
-                            value = carbs,
-                            onValueChange = { carbs = it },
-                            label = { Text("Glucides (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(100.dp)
+                ) {
+                    Text("Enregistrer les objectifs", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // AI Vision Configuration (Gemini 3.5 Flash-Lite BYOK)
+        item {
+            SettingsBlockCard(title = "IA Photo & Coach (Gemini gratuit)") {
+                Text(
+                    text = "Clé API gratuite sur Google AI Studio (aistudio.google.com) sans carte bancaire. Stockée uniquement sur ton téléphone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = geminiKey,
+                    onValueChange = { geminiKey = it },
+                    label = { Text("Clé API Google AI Studio") },
+                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showApiKey = !showApiKey }) {
+                            Icon(
+                                imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Afficher/Masquer"
+                            )
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = geminiModel,
+                    onValueChange = { geminiModel = it },
+                    label = { Text("Modèle Gemini") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "gemini-3.5-flash-lite",
+                        "gemini-flash-lite-latest",
+                        "gemini-flash-latest"
+                    ).forEach { preset ->
+                        FilterChip(
+                            selected = geminiModel == preset,
+                            onClick = { geminiModel = preset },
+                            shape = RoundedCornerShape(100.dp),
+                            label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = fat,
-                            onValueChange = { fat = it },
-                            label = { Text("Lipides (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = fiber,
-                            onValueChange = { fiber = it },
-                            label = { Text("Fibres (g)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Button(
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
                         onClick = {
-                            viewModel.saveGoals(
-                                DailyGoals(
-                                    caloriesKcal = calories.toIntOrNull() ?: settings.goals.caloriesKcal,
-                                    proteinGrams = protein.toIntOrNull() ?: settings.goals.proteinGrams,
-                                    carbsGrams = carbs.toIntOrNull() ?: settings.goals.carbsGrams,
-                                    fatGrams = fat.toIntOrNull() ?: settings.goals.fatGrams,
-                                    fiberGrams = fiber.toIntOrNull() ?: settings.goals.fiberGrams
-                                )
-                            )
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
+                            context.startActivity(intent)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(100.dp)
                     ) {
-                        Text("Enregistrer les objectifs")
+                        Text("Obtenir une clé", fontWeight = FontWeight.Bold)
                     }
-                }
-            }
-        }
-
-        // AI Vision Configuration (Gemini 2.5 Flash BYOK)
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "IA Photo de plat (Gemini gratuit)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Crée une clé API gratuite sur Google AI Studio (aistudio.google.com) sans carte bancaire. Elle reste stockée uniquement sur ton téléphone.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = geminiKey,
-                        onValueChange = { geminiKey = it },
-                        label = { Text("Clé API Google AI Studio") },
-                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showApiKey = !showApiKey }) {
-                                Icon(
-                                    imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = "Afficher/Masquer"
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = geminiModel,
-                        onValueChange = { geminiModel = it },
-                        label = { Text("Modèle Gemini") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "gemini-3.5-flash-lite",
-                            "gemini-flash-lite-latest",
-                            "gemini-flash-latest"
-                        ).forEach { preset ->
-                            FilterChip(
-                                selected = geminiModel == preset,
-                                onClick = { geminiModel = preset },
-                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Obtenir une clé")
-                        }
-                        Button(
-                            onClick = { viewModel.saveGeminiConfig(geminiKey, geminiModel) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Enregistrer")
-                        }
-                    }
-                }
-            }
-        }
-
-        // GitHub Releases Updater
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Mises à jour APK via GitHub",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Version installée : v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = githubRepo,
-                        onValueChange = { githubRepo = it },
-                        label = { Text("Dépôt GitHub (utilisateur/depot)") },
-                        placeholder = { Text("ex: julien-vdp/bouffetrack") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Button(
-                        onClick = { viewModel.saveGithubRepoAndCheck(githubRepo) },
-                        enabled = updateState !is UpdateCheckState.Checking && githubRepo.contains("/"),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        onClick = { viewModel.saveGeminiConfig(geminiKey, geminiModel) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(100.dp)
                     ) {
-                        if (updateState is UpdateCheckState.Checking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Vérification...")
-                        } else {
-                            Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Vérifier les mises à jour")
-                        }
+                        Text("Enregistrer", fontWeight = FontWeight.Bold)
                     }
+                }
+            }
+        }
 
-                    when (val state = updateState) {
-                        is UpdateCheckState.Success -> {
-                            val rel = state.release
-                            if (rel.isNewerThanCurrent) {
-                                Text(
-                                    text = "Nouvelle version disponible : ${rel.tagName}",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                when (val dl = downloadState) {
-                                    is ApkDownloadState.Idle -> {
-                                        Button(
-                                            onClick = { viewModel.startInAppUpdate(rel) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Text("Mettre à jour directement (${rel.tagName})")
-                                        }
-                                    }
+        // GitHub Releases 1-Tap Updater
+        item {
+            SettingsBlockCard(
+                title = "Mises à jour APK (GitHub)",
+                trailingBadge = {
+                    Surface(
+                        color = ElectricCyan.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(100.dp)
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ElectricCyan,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            ) {
+                OutlinedTextField(
+                    value = githubRepo,
+                    onValueChange = { githubRepo = it },
+                    label = { Text("Dépôt GitHub (utilisateur/depot)") },
+                    placeholder = { Text("ex: julien-vdp/bouffetrack") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { viewModel.saveGithubRepoAndCheck(githubRepo) },
+                    enabled = updateState !is UpdateCheckState.Checking && githubRepo.contains("/"),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(100.dp)
+                ) {
+                    if (updateState is UpdateCheckState.Checking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Vérification...")
+                    } else {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Vérifier les mises à jour", fontWeight = FontWeight.Bold)
+                    }
+                }
 
-                                    is ApkDownloadState.Downloading -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(
-                                                text = "Préparation de ${dl.tagName}… ${dl.progressPercent}% (${"%.1f".format(dl.downloadedMb)} / ${"%.1f".format(dl.totalMb)} Mo)",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            LinearProgressIndicator(
-                                                progress = { dl.progressPercent / 100f },
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    }
-
-                                    is ApkDownloadState.ReadyToInstall -> {
-                                        if (dl.needsUnknownSourcesPermission) {
-                                            Text(
-                                                text = "Autorise une seule fois Bouffetrack à installer ses propres mises à jour, puis clique sur Installer.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            OutlinedButton(
-                                                onClick = viewModel::openInstallPermissionSettings,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(14.dp)
-                                            ) {
-                                                Text("1. Autoriser les mises à jour internes")
-                                            }
-                                        }
-                                        Button(
-                                            onClick = viewModel::installDownloadedUpdate,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Text("Installer ${dl.tagName} maintenant")
-                                        }
-                                    }
-
-                                    is ApkDownloadState.Error -> {
-                                        Text(
-                                            text = dl.message,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                        OutlinedButton(
-                                            onClick = { viewModel.startInAppUpdate(rel) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Text("Réessayer la mise à jour")
-                                        }
+                when (val state = updateState) {
+                    is UpdateCheckState.Success -> {
+                        val rel = state.release
+                        if (rel.isNewerThanCurrent) {
+                            Text(
+                                text = "Nouvelle version disponible : ${rel.tagName}",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            when (val dl = downloadState) {
+                                is ApkDownloadState.Idle -> {
+                                    Button(
+                                        onClick = { viewModel.startInAppUpdate(rel) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(100.dp)
+                                    ) {
+                                        Text("Mettre à jour directement (${rel.tagName})", fontWeight = FontWeight.Bold)
                                     }
                                 }
-                            } else {
-                                Text(
-                                    text = "Tu utilises déjà la dernière version (${rel.tagName}).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
 
-                        is UpdateCheckState.Error -> {
+                                is ApkDownloadState.Downloading -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Préparation de ${dl.tagName}… ${dl.progressPercent}% (${"%.1f".format(dl.downloadedMb)} / ${"%.1f".format(dl.totalMb)} Mo)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { dl.progressPercent / 100f },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+
+                                is ApkDownloadState.ReadyToInstall -> {
+                                    if (dl.needsUnknownSourcesPermission) {
+                                        Text(
+                                            text = "Autorise une seule fois Bouffetrack à installer ses propres mises à jour, puis clique sur Installer.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        OutlinedButton(
+                                            onClick = viewModel::openInstallPermissionSettings,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(100.dp)
+                                        ) {
+                                            Text("1. Autoriser les mises à jour internes")
+                                        }
+                                    }
+                                    Button(
+                                        onClick = viewModel::installDownloadedUpdate,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(100.dp)
+                                    ) {
+                                        Text("Installer ${dl.tagName} maintenant", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                is ApkDownloadState.Error -> {
+                                    Text(
+                                        text = dl.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.startInAppUpdate(rel) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(100.dp)
+                                    ) {
+                                        Text("Réessayer la mise à jour")
+                                    }
+                                }
+                            }
+                        } else {
                             Text(
-                                text = state.message,
+                                text = "Tu utilises déjà la dernière version (${rel.tagName}).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-
-                        else -> Unit
                     }
+
+                    is UpdateCheckState.Error -> {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    else -> Unit
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsBlockCard(
+    title: String,
+    trailingBadge: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                trailingBadge?.invoke()
+            }
+            content()
         }
     }
 }

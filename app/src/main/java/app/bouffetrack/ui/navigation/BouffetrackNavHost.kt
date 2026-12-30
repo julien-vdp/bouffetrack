@@ -1,20 +1,55 @@
 package app.bouffetrack.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -25,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.ui.add.AddFoodScreen
+import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.history.HistoryScreen
 import app.bouffetrack.ui.photo.PhotoAnalysisScreen
 import app.bouffetrack.ui.scanner.BarcodeScannerScreen
@@ -32,20 +68,31 @@ import app.bouffetrack.ui.settings.SettingsScreen
 import app.bouffetrack.ui.stats.StatsScreen
 import app.bouffetrack.ui.today.TodayScreen
 import java.time.LocalDate
+import java.time.LocalTime
 
-private enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
-    TODAY("today", "Journal", Icons.Default.Restaurant),
-    HISTORY("history", "Historique", Icons.Default.History),
-    STATS("stats", "Bilan", Icons.Default.BarChart),
-    SETTINGS("settings", "Réglages", Icons.Default.Settings)
+private enum class TopTab(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    TODAY("today", "Journal", Icons.Filled.Restaurant, Icons.Outlined.Restaurant),
+    HISTORY("history", "Plats", Icons.Filled.History, Icons.Outlined.History),
+    STATS("stats", "Bilan", Icons.Filled.BarChart, Icons.Outlined.BarChart),
+    SETTINGS("settings", "Réglages", Icons.Filled.Settings, Icons.Outlined.Settings)
 }
 
 @Composable
-fun BouffetrackAppRoot() {
+fun BouffetrackAppRoot(
+    quickAddViewModel: QuickAddViewModel = hiltViewModel()
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = navBackStackEntry?.destination
-    val showBottomBar = TopTab.entries.any { tab ->
+    val recentDishes by quickAddViewModel.recentDishes.collectAsStateWithLifecycle()
+    var showGlobalAddSheet by remember { mutableStateOf(false) }
+
+    val showFloatingDock = TopTab.entries.any { tab ->
         currentDest?.hierarchy?.any { it.route == tab.route } == true
     }
 
@@ -59,27 +106,26 @@ fun BouffetrackAppRoot() {
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    TopTab.entries.forEach { tab ->
-                        val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { switchToTab(tab) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
-                    }
-                }
-            }
+    val defaultMeal = remember {
+        when (LocalTime.now().hour) {
+            in 5..10 -> MealType.BREAKFAST
+            in 11..15 -> MealType.LUNCH
+            in 18..22 -> MealType.DINNER
+            else -> MealType.SNACK
         }
-    ) { innerPadding ->
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         NavHost(
             navController = navController,
             startDestination = TopTab.TODAY.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (showFloatingDock) Modifier.statusBarsPadding() else Modifier)
         ) {
             composable(TopTab.TODAY.route) {
                 TodayScreen(
@@ -98,9 +144,7 @@ fun BouffetrackAppRoot() {
 
             composable(TopTab.HISTORY.route) {
                 HistoryScreen(
-                    onOpenAddDish = {
-                        navController.navigate("add/${LocalDate.now()}/${MealType.LUNCH.name}")
-                    }
+                    onOpenAddDish = { showGlobalAddSheet = true }
                 )
             }
 
@@ -168,6 +212,144 @@ fun BouffetrackAppRoot() {
                     onOpenSettings = { switchToTab(TopTab.SETTINGS) }
                 )
             }
+        }
+
+        // Android 16 Material 3 Expressive Floating Pill Dock + Detached Squircle '+' FAB
+        if (showFloatingDock) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(62.dp),
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 8.dp,
+                    shadowElevation = 12.dp,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TopTab.entries.forEach { tab ->
+                            val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
+                            ExpressiveDockItem(
+                                tab = tab,
+                                selected = selected,
+                                onClick = { switchToTab(tab) }
+                            )
+                        }
+                    }
+                }
+
+                // Detached Expressive Squircle '+' Primary Action Button
+                Surface(
+                    onClick = { showGlobalAddSheet = true },
+                    modifier = Modifier.size(62.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 12.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Ajouter un plat",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showGlobalAddSheet) {
+        val todayStr = LocalDate.now().toString()
+        AddDishModalSheet(
+            initialMealType = defaultMeal,
+            recentDishes = recentDishes,
+            onDismiss = { showGlobalAddSheet = false },
+            onPickPhotoAi = { chosenMeal -> navController.navigate("photo/$todayStr/${chosenMeal.name}") },
+            onPickBarcode = { chosenMeal -> navController.navigate("scan/$todayStr/${chosenMeal.name}") },
+            onPickManualOrSearch = { chosenMeal -> navController.navigate("add/$todayStr/${chosenMeal.name}") },
+            onQuickAddHistoryDish = { dish, chosenMeal ->
+                quickAddViewModel.quickLogDish(dish, chosenMeal, todayStr)
+            },
+            onOpenFullHistory = { switchToTab(TopTab.HISTORY) }
+        )
+    }
+}
+
+@Composable
+private fun ExpressiveDockItem(
+    tab: TopTab,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "dockPillBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "dockContentColor"
+    )
+
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(pillBg)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = if (selected) 14.dp else 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+            contentDescription = tab.label,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally()
+        ) {
+            Text(
+                text = tab.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }

@@ -66,7 +66,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.NovaGroup
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.ui.components.CoachCinematicBanner
+import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachSpeechStrip
+import app.bouffetrack.ui.theme.SolarAmber
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
 import coil3.compose.AsyncImage
@@ -220,39 +223,17 @@ fun PhotoAnalysisScreen(
                 }
             }
 
-            // Hero illustration before a photo is picked
+            // Cinematic Coach Karim hero before a photo is picked
             if (state.selectedPhotoUri == null) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_meal_hero),
-                                contentDescription = "Illustration analyse photo de plat",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(175.dp),
-                                contentScale = ContentScale.Crop
-                            )
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Photographie ton assiette",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "L'IA détecte chaque ingrédient, estime les grammes, calories, macros, Nutri-Score et NOVA. Tu peux tout ajuster avant d'enregistrer.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    CoachCinematicBanner(
+                        scene = CoachScene.FIRE,
+                        eyebrow = "Studio Photo IA · Gemini 3.5",
+                        title = "Montre-moi ton assiette",
+                        message = "Prends ton plat en photo : j'identifie chaque aliment, j'estime les grammes et je décortique tes macros avant de valider.",
+                        height = 196.dp,
+                        accentColor = SolarAmber
+                    )
                 }
             }
 

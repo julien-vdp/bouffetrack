@@ -13,11 +13,15 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Surface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.ui.theme.VoltLime
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -164,14 +168,30 @@ fun BarcodeScannerScreen(
                 onBarcodeScanned = viewModel::onBarcodeDetected
             )
 
-            // Reticle overlay while scanning
+            // Modern Android Pixel/Lens 4-corner Volt Lime viewfinder reticle
             if (uiState is ScannerUiState.Scanning) {
-                Box(
+                Canvas(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(width = 270.dp, height = 160.dp)
-                        .border(2.dp, Color.White, RoundedCornerShape(16.dp))
-                )
+                        .size(width = 276.dp, height = 166.dp)
+                ) {
+                    val corner = 28.dp.toPx()
+                    val stroke = 4.dp.toPx()
+                    val w = size.width
+                    val h = size.height
+                    // Top-left
+                    drawLine(VoltLime, Offset(0f, corner), Offset(0f, 0f), stroke, StrokeCap.Round)
+                    drawLine(VoltLime, Offset(0f, 0f), Offset(corner, 0f), stroke, StrokeCap.Round)
+                    // Top-right
+                    drawLine(VoltLime, Offset(w - corner, 0f), Offset(w, 0f), stroke, StrokeCap.Round)
+                    drawLine(VoltLime, Offset(w, 0f), Offset(w, corner), stroke, StrokeCap.Round)
+                    // Bottom-left
+                    drawLine(VoltLime, Offset(0f, h - corner), Offset(0f, h), stroke, StrokeCap.Round)
+                    drawLine(VoltLime, Offset(0f, h), Offset(corner, h), stroke, StrokeCap.Round)
+                    // Bottom-right
+                    drawLine(VoltLime, Offset(w - corner, h), Offset(w, h), stroke, StrokeCap.Round)
+                    drawLine(VoltLime, Offset(w, h), Offset(w, h - corner), stroke, StrokeCap.Round)
+                }
             }
 
             // Bottom state card
@@ -180,24 +200,19 @@ fun BarcodeScannerScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(16.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 when (val state = uiState) {
                     is ScannerUiState.Scanning -> {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "Vise le code-barres d'un produit",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Recherche multi-bases : Open Food Facts, Open Products Facts, USDA & UPCitemdb.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            CoachSpeechStrip(
+                                mood = CoachMood.STRICT,
+                                title = "Karim inspecte l'étiquette",
+                                message = "Vise le code-barres : je fouille 4 bases et je cale direct le poids du paquet."
                             )
                         }
                     }

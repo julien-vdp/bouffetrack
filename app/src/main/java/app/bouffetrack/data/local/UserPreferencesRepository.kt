@@ -19,13 +19,25 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "bouffetrack_prefs")
 
+enum class AppThemeMode(val storageKey: String, val labelFr: String) {
+    DARK("dark", "Sombre"),
+    LIGHT("light", "Clair"),
+    SYSTEM("system", "Système");
+
+    companion object {
+        fun fromKey(key: String?): AppThemeMode =
+            entries.firstOrNull { it.storageKey == key } ?: DARK
+    }
+}
+
 data class UserSettings(
     val goals: DailyGoals = DailyGoals(),
     val geminiApiKey: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val githubRepo: String = BuildConfig.DEFAULT_GITHUB_REPO,
     val syncNutritionToHealthConnect: Boolean = false,
-    val coachFlirtyMode: Boolean = true
+    val coachFlirtyMode: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.DARK
 ) {
     companion object {
         const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -47,6 +59,7 @@ class UserPreferencesRepository @Inject constructor(
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val SYNC_HEALTH_CONNECT = booleanPreferencesKey("sync_health_connect")
         val COACH_FLIRTY_MODE = booleanPreferencesKey("coach_flirty_mode")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -63,7 +76,8 @@ class UserPreferencesRepository @Inject constructor(
                 .let { if (it == "gemini-2.5-flash") UserSettings.DEFAULT_GEMINI_MODEL else it },
             githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO,
             syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false,
-            coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true
+            coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true,
+            themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE])
         )
     }
 
@@ -101,6 +115,12 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setCoachFlirtyMode(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.COACH_FLIRTY_MODE] = enabled
+        }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.storageKey
         }
     }
 }

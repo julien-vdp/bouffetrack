@@ -2,13 +2,14 @@ package app.bouffetrack.ui.stats
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,13 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,8 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,12 +45,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.NutriScore
+import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.StreakCalculator
-import app.bouffetrack.ui.components.CoachSpeechStrip
+import app.bouffetrack.ui.components.CoachCinematicBanner
+import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.NutriScoreBadge
-import app.bouffetrack.ui.theme.ForestDeep
-import app.bouffetrack.ui.theme.ForestMid
-import app.bouffetrack.ui.theme.Terracotta
+import app.bouffetrack.ui.theme.CoralFlame
+import app.bouffetrack.ui.theme.ElectricCyan
+import app.bouffetrack.ui.theme.MintSpark
+import app.bouffetrack.ui.theme.SolarAmber
+import app.bouffetrack.ui.theme.VoltLime
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -78,128 +79,227 @@ fun StatsScreen(
         }
     }
 
+    val (verdictMood, verdictText) = StreakCalculator.periodVerdict(
+        avgQuality = state.avgQualityScore,
+        avgProtein = state.avgProtein,
+        goalProtein = state.goals.proteinGrams,
+        avgFiber = state.avgFiber,
+        goalFiber = state.goals.fiberGrams,
+        activeDaysCount = state.activeDays.size,
+        flirtyPersona = state.coachFlirtyMode
+    )
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Header + 7j / 30j pill switcher
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Bilan & Qualité",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Column {
+                    Text(
+                        text = "PERFORMANCE & QUALITÉ",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Bilan",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Black
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = state.selectedDays == 7,
                         onClick = { viewModel.selectPeriod(7) },
-                        label = { Text("7j") }
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("7 jours", fontWeight = FontWeight.Bold) }
                     )
                     FilterChip(
                         selected = state.selectedDays == 30,
                         onClick = { viewModel.selectPeriod(30) },
-                        label = { Text("30j") }
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("30 jours", fontWeight = FontWeight.Bold) }
                     )
                 }
             }
         }
 
-        // Karim's nutrition-focused verdict on the selected period
+        // Cinematic Post-Football Match Sweaty Coach Karim Banner!
         item {
-            val (verdictMood, verdictText) = StreakCalculator.periodVerdict(
-                avgQuality = state.avgQualityScore,
-                avgProtein = state.avgProtein,
-                goalProtein = state.goals.proteinGrams,
-                avgFiber = state.avgFiber,
-                goalFiber = state.goals.fiberGrams,
-                activeDaysCount = state.activeDays.size,
-                flirtyPersona = state.coachFlirtyMode
-            )
-            CoachSpeechStrip(
-                mood = verdictMood,
-                title = if (state.coachFlirtyMode) "Le verdict de Karim (${state.selectedDays}j)" else "Bilan Coach (${state.selectedDays}j)",
-                message = verdictText
+            val accent = when (verdictMood) {
+                CoachMood.STRICT -> CoralFlame
+                CoachMood.PROUD -> MintSpark
+                CoachMood.FIRE -> SolarAmber
+                CoachMood.DEFAULT -> VoltLime
+            }
+            CoachCinematicBanner(
+                scene = CoachScene.FOOTBALL,
+                eyebrow = "Débrief après-match · ${state.selectedDays}j",
+                title = if (state.coachFlirtyMode) "Le bilan de Karim" else "Bilan nutrition (${state.selectedDays}j)",
+                message = verdictText,
+                height = 196.dp,
+                accentColor = accent
             )
         }
 
-        // Botanical Gradient Quality Hero Card
+        // Asymmetric Bento KPI Grid: Score Nutrition (Left) + Protéines & Fibres (Right)
         item {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(178.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
+                // Big Left Score Tile
+                Surface(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(ForestDeep, ForestMid)))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .weight(1.15f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                 ) {
-                    Text(
-                        text = "Qualité moyenne (${state.selectedDays} jours)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Text(
+                            text = "Score nutrition",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = "Score nutrition",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.78f)
+                                text = "${state.avgQualityScore}",
+                                style = MaterialTheme.typography.displayMedium,
+                                fontWeight = FontWeight.Black,
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${state.avgQualityScore} / 100",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFA7F0B5)
+                                text = "/100",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 6.dp, start = 3.dp)
                             )
                         }
-                        Column {
+                        Text(
+                            text = "Moy. ${state.avgCalories.roundToInt()} kcal · G ${state.avgCarbs.roundToInt()}g · L ${state.avgFat.roundToInt()}g",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Right Stacked Macro Tiles
+                Column(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.30f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(13.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
                                 text = "Protéines / jour",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.78f)
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = "${state.avgProtein.roundToInt()} g",
                                 style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                fontWeight = FontWeight.Black,
+                                color = ElectricCyan
                             )
                         }
                     }
 
-                    Text(
-                        text = "Moyennes / jour : P ${state.avgProtein.roundToInt()}g · G ${state.avgCarbs.roundToInt()}g · L ${state.avgFat.roundToInt()}g · Fibres ${state.avgFiber.roundToInt()}g",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-
-                    val nutriTotals = NutriScore.entries
-                        .filter { it != NutriScore.UNKNOWN }
-                        .associateWith { grade ->
-                            state.summaries.sumOf { it.nutriScoreCounts[grade] ?: 0 }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MintSpark.copy(alpha = 0.30f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(13.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Fibres / jour",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${state.avgFiber.roundToInt()} g",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Black,
+                                color = MintSpark
+                            )
                         }
-                        .filterValues { it > 0 }
+                    }
+                }
+            }
+        }
 
-                    if (nutriTotals.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Nutri-Score distribution pills if available
+        val nutriTotals = NutriScore.entries
+            .filter { it != NutriScore.UNKNOWN }
+            .associateWith { grade ->
+                state.summaries.sumOf { it.nutriScoreCounts[grade] ?: 0 }
+            }
+            .filterValues { it > 0 }
+
+        if (nutriTotals.isNotEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Répartition Nutri-Score (${state.selectedDays}j)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             nutriTotals.forEach { (grade, count) ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     NutriScoreBadge(grade)
                                     Text(
                                         text = "×$count",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -211,57 +311,71 @@ fun StatsScreen(
 
         // Calorie bar chart
         item {
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Évolution des calories (${state.selectedDays}j)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Moyenne : ${state.avgCalories.roundToInt()} kcal / jour actif · objectif ${state.goals.caloriesKcal} kcal",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Évolution calories",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = "Objectif ${state.goals.caloriesKcal} kcal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     CalorieTrendChart(
                         summaries = state.summaries,
                         goalKcal = state.goals.caloriesKcal,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(160.dp)
+                            .height(168.dp)
                     )
                 }
             }
         }
 
-        // Google Health (Health Connect) period summary card
+        // Google Health period summary card
         state.healthSummary?.let { health ->
             item {
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, CoralFlame.copy(alpha = 0.28f))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Favorite, contentDescription = null, tint = Terracotta)
+                            Icon(Icons.Default.Favorite, contentDescription = null, tint = CoralFlame)
                             Text(
                                 text = "Google Health · ${health.days} jours",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                         Row(
@@ -273,7 +387,8 @@ fun StatsScreen(
                                 Text(
                                     text = "%,d".format(Locale.FRANCE, health.avgDailySteps),
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Black,
+                                    color = ElectricCyan
                                 )
                             }
                             Column {
@@ -281,7 +396,8 @@ fun StatsScreen(
                                 Text(
                                     text = "${health.avgActiveCaloriesBurned.roundToInt()} kcal",
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Black,
+                                    color = CoralFlame
                                 )
                             }
                             Column {
@@ -289,14 +405,14 @@ fun StatsScreen(
                                 Text(
                                     text = health.latestWeightKg?.let { "%.1f kg".format(Locale.FRANCE, it) } ?: "—",
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Black
                                 )
                             }
                         }
                         health.weightDeltaKg?.let { delta ->
                             val sign = if (delta >= 0) "+" else ""
                             Text(
-                                text = "Variation de poids sur ${health.days}j : $sign${"%.1f".format(Locale.FRANCE, delta)} kg",
+                                text = "Variation sur ${health.days}j : $sign${"%.1f".format(Locale.FRANCE, delta)} kg",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -306,12 +422,13 @@ fun StatsScreen(
             }
         }
 
-        // Simple CSV Export Card
+        // Export CSV Card
         item {
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -320,10 +437,10 @@ fun StatsScreen(
                     Text(
                         text = "Export CSV simple",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "Exporte ton journal complet (macros, calories, Nutri-Score, NOVA, source) au format CSV compatible Excel et LibreOffice.",
+                        text = "Exporte ton journal complet (macros, calories, Nutri-Score, NOVA, source) compatible Excel et LibreOffice.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -337,11 +454,11 @@ fun StatsScreen(
                                 createCsvLauncher.launch("bouffetrack_30j_${LocalDate.now()}.csv")
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(100.dp)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("30 jours")
+                            Text("30 jours", fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = {
@@ -349,11 +466,11 @@ fun StatsScreen(
                                 createCsvLauncher.launch("bouffetrack_complet_${LocalDate.now()}.csv")
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(100.dp)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("Tout exporter")
+                            Text("Tout exporter", fontWeight = FontWeight.Bold)
                         }
                     }
                     exportMessage?.let { msg ->
@@ -361,7 +478,7 @@ fun StatsScreen(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -377,9 +494,9 @@ private fun CalorieTrendChart(
     modifier: Modifier = Modifier
 ) {
     val barColor = MaterialTheme.colorScheme.primary
-    val overColor = Terracotta
-    val goalLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val overColor = CoralFlame
+    val goalLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Canvas(modifier = modifier) {
         if (summaries.isEmpty()) return@Canvas
@@ -391,6 +508,7 @@ private fun CalorieTrendChart(
         val count = summaries.size
         val spacing = if (count > 14) 3.dp.toPx() else 10.dp.toPx()
         val barWidth = ((size.width - spacing * (count - 1)) / count).coerceAtLeast(4f)
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
 
         summaries.forEachIndexed { idx, summary ->
             val left = idx * (barWidth + spacing)
@@ -401,14 +519,14 @@ private fun CalorieTrendChart(
                 color = trackColor,
                 topLeft = Offset(left, 0f),
                 size = Size(barWidth, size.height),
-                cornerRadius = CornerRadius(10f, 10f)
+                cornerRadius = radius
             )
             if (barHeight > 0f) {
                 drawRoundRect(
                     color = if (summary.totalCalories > goalKcal) overColor else barColor,
                     topLeft = Offset(left, size.height - barHeight),
                     size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(10f, 10f)
+                    cornerRadius = radius
                 )
             }
         }
