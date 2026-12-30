@@ -29,7 +29,7 @@ object StreakCalculator {
 
         var streak = 0
         if (startCursor != null) {
-            var cursor = startCursor
+            var cursor: LocalDate = startCursor
             while (cursor in parsed) {
                 streak++
                 cursor = cursor.minusDays(1)
