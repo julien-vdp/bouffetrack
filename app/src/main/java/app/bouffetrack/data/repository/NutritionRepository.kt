@@ -1,0 +1,108 @@
+package app.bouffetrack.data.repository
+
+import app.bouffetrack.data.local.CiqualAssetLoader
+import app.bouffetrack.data.local.UserPreferencesRepository
+import app.bouffetrack.data.local.dao.FoodItemDao
+import app.bouffetrack.data.local.dao.MealEntryDao
+import app.bouffetrack.data.local.entity.FoodItemEntity
+import app.bouffetrack.data.local.entity.MealEntryEntity
+import app.bouffetrack.data.remote.OpenFoodFactsClient
+import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.FoodItem
+import app.bouffetrack.domain.model.MealEntry
+import app.bouffetrack.domain.util.NutritionQualityCalculator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class NutritionRepository @Inject constructor(
+    private val foodItemDao: FoodItemDao,
+    private val mealEntryDao: MealEntryDao,
+    private val ciqualAssetLoader: CiqualAssetLoader,
+    private val openFoodFactsClient: OpenFoodFactsClient,
+    private val preferencesRepository: UserPreferencesRepository
+) {
+    suspend fun ensureCiqualSeeded() {
+        ciqualAssetLoader.seedIfEmpty()
+    }
+
+    fun observeDailySummary(date: String): Flow<DailySummary> {
+        return combine(
+            mealEntryDao.observeEntriesForDate(date),
+            preferencesRepository.settingsFlow
+        ) { entities, settings ->
+            NutritionQualityCalculator.summarize(
+                date = date,
+                entries = entities.map { it.toDomain() },
+                goals = settings.goals
+            )
+        }
+    }
+
+    fun observeSummariesForLastDays(days: Int, endDate: LocalDate = LocalDate.now()): Flow<List<DailySummary>> {
+        val startDate = endDate.minusDays((days - 1).coerceAtLeast(0).toLong())
+        return combine(
+            mealEntryDao.observeEntriesInRange(startDate.toString(), endDate.toString()),
+            preferencesRepository.settingsFlow
+        ) { entities, settings ->
+            val grouped = entities.map { it.toDomain() }.groupBy { it.date }
+            (0 until days).map { offset ->
+                val d = startDate.plusDays(offset.toLong()).toString()
+                NutritionQualityCalculator.summarize(
+                    date = d,
+                    entries = grouped[d].orEmpty(),
+                    goals = settings.goals
+                )
+            }
+        }
+    }
+
+    fun searchLocalFoods(query: String): Flow<List<FoodItem>> =
+        foodItemDao.searchFoods(query).map { list -> list.map { it.toDomain() } }
+
+    suspend fun searchOnlineOpenFoodFacts(query: String): Result<List<FoodItem>> =
+        openFoodFactsClient.searchProducts(query)
+
+    suspend fun lookupBarcode(barcode: String): Result<FoodItem?> {
+        val cached = foodItemDao.findByBarcode(barcode.trim())
+        if (cached != null) {
+            return Result.success(cached.toDomain())
+        }
+        val remoteResult = openFoodFactsClient.fetchByBarcode(barcode)
+        val item = remoteResult.getOrNull()
+        if (item != null) {
+            foodItemDao.insert(FoodItemEntity.fromDomain(item))
+        }
+        return remoteResult
+    }
+
+    suspend fun saveCustomFood(item: FoodItem): Long =
+        foodItemDao.insert(FoodItemEntity.fromDomain(item))
+
+    suspend fun toggleFavorite(id: Long, favorite: Boolean) =
+        foodItemDao.setFavorite(id, favorite)
+
+    suspend fun addMealEntry(entry: MealEntry): Long =
+        mealEntryDao.insert(MealEntryEntity.fromDomain(entry))
+
+    suspend fun addMealEntries(entries: List<MealEntry>) =
+        mealEntryDao.insertAll(entries.map { MealEntryEntity.fromDomain(it) })
+
+    suspend fun deleteMealEntry(id: Long) =
+        mealEntryDao.deleteById(id)
+
+    suspend fun getEntriesForExport(daysBack: Int?): List<MealEntry> {
+        val entities = if (daysBack == null) {
+            mealEntryDao.getAllEntries()
+        } else {
+            val end = LocalDate.now()
+            val start = end.minusDays((daysBack - 1).coerceAtLeast(0).toLong())
+            mealEntryDao.getEntriesInRange(start.toString(), end.toString())
+        }
+        return entities.map { it.toDomain() }
+    }
+}

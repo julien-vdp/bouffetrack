@@ -1,0 +1,179 @@
+package app.bouffetrack.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.bouffetrack.domain.model.NovaGroup
+import app.bouffetrack.domain.model.NutriScore
+import app.bouffetrack.ui.theme.Nova1Color
+import app.bouffetrack.ui.theme.Nova2Color
+import app.bouffetrack.ui.theme.Nova3Color
+import app.bouffetrack.ui.theme.Nova4Color
+import app.bouffetrack.ui.theme.NutriA
+import app.bouffetrack.ui.theme.NutriB
+import app.bouffetrack.ui.theme.NutriC
+import app.bouffetrack.ui.theme.NutriD
+import app.bouffetrack.ui.theme.NutriE
+import app.bouffetrack.ui.theme.NutriUnknown
+import kotlin.math.roundToInt
+
+fun nutriScoreColor(score: NutriScore): Color = when (score) {
+    NutriScore.A -> NutriA
+    NutriScore.B -> NutriB
+    NutriScore.C -> NutriC
+    NutriScore.D -> NutriD
+    NutriScore.E -> NutriE
+    NutriScore.UNKNOWN -> NutriUnknown
+}
+
+fun novaColor(nova: NovaGroup): Color = when (nova) {
+    NovaGroup.GROUP_1 -> Nova1Color
+    NovaGroup.GROUP_2 -> Nova2Color
+    NovaGroup.GROUP_3 -> Nova3Color
+    NovaGroup.GROUP_4 -> Nova4Color
+    NovaGroup.UNKNOWN -> NutriUnknown
+}
+
+@Composable
+fun NutriScoreBadge(score: NutriScore, modifier: Modifier = Modifier) {
+    if (score == NutriScore.UNKNOWN) return
+    val bg = nutriScoreColor(score)
+    val textColor = if (score == NutriScore.C) Color(0xFF1A1A1A) else Color.White
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Nutri ${score.grade}",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+    }
+}
+
+@Composable
+fun NovaBadge(nova: NovaGroup, modifier: Modifier = Modifier) {
+    val num = nova.number ?: return
+    val bg = novaColor(nova)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg.copy(alpha = 0.16f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "NOVA $num",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = bg
+        )
+    }
+}
+
+@Composable
+fun CalorieProgressRing(
+    consumedKcal: Double,
+    goalKcal: Int,
+    size: Dp = 122.dp,
+    modifier: Modifier = Modifier
+) {
+    val progress = (consumedKcal / goalKcal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1.25f)
+    val isOver = consumedKcal > goalKcal
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val activeColor = if (isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(size)) {
+            val stroke = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = stroke
+            )
+            drawArc(
+                color = activeColor,
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceAtMost(1f),
+                useCenter = false,
+                style = stroke
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "${consumedKcal.roundToInt()}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "/ $goalKcal kcal",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun MacroProgressBar(
+    label: String,
+    currentGrams: Double,
+    goalGrams: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val ratio = (currentGrams / goalGrams.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "${currentGrams.roundToInt()} / ${goalGrams}g",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            color = color,
+            trackColor = color.copy(alpha = 0.16f)
+        )
+    }
+}
