@@ -95,6 +95,7 @@ import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachTrophyGallerySheet
+import app.bouffetrack.ui.components.CoachVideoRewardDialog
 import app.bouffetrack.ui.components.HealthLogModalSheet
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
@@ -133,6 +134,7 @@ fun TodayScreen(
     var showTrophyGallery by remember { mutableStateOf(false) }
     var showHealthLogSheet by remember { mutableStateOf(false) }
     var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
+    var playingVideoScene by remember { mutableStateOf<CoachScene?>(null) }
 
     LaunchedEffect(state.actionFeedback) {
         if (state.actionFeedback != null) {
@@ -538,6 +540,7 @@ fun TodayScreen(
                     pinnedScene = unlockedScenes[(currentIndex + 1) % unlockedScenes.size]
                 },
                 onOpenTrophies = { showTrophyGallery = true },
+                onPlayClip = { playingVideoScene = displayedScene },
                 onOpenCoachChat = onOpenCoachChat,
                 onAskAi = viewModel::askCoachAiFeedback
             )
@@ -657,7 +660,16 @@ fun TodayScreen(
         CoachTrophyGallerySheet(
             rewardsState = state.rewards,
             onDismiss = { showTrophyGallery = false },
-            onSelectUnlockedScene = { chosen -> pinnedScene = chosen }
+            onSelectUnlockedScene = { chosen -> pinnedScene = chosen },
+            onPlaySceneClip = { chosen -> playingVideoScene = chosen }
+        )
+    }
+
+    playingVideoScene?.let { videoScene ->
+        CoachVideoRewardDialog(
+            scene = videoScene,
+            onDismiss = { playingVideoScene = null },
+            onEquipScene = { pinnedScene = videoScene }
         )
     }
 
@@ -903,6 +915,7 @@ private fun CoachKarimCinematicSection(
     scene: CoachScene,
     onCycleScene: () -> Unit,
     onOpenTrophies: () -> Unit,
+    onPlayClip: () -> Unit,
     onOpenCoachChat: () -> Unit,
     onAskAi: () -> Unit
 ) {
@@ -923,6 +936,7 @@ private fun CoachKarimCinematicSection(
             message = message,
             height = 226.dp,
             accentColor = accent,
+            onPlayClipClick = if (scene.videoRes != null) onPlayClip else null,
             modifier = Modifier.clickable(onClick = onOpenCoachChat),
             trailingTopContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

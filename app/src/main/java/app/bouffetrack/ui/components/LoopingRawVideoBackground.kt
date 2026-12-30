@@ -165,7 +165,7 @@ private class MediaPlayerHolder {
     }
 
     /**
-     * Center-crop biased toward Top-Right so Coach Karim (framed right-of-center) stays perfectly visible.
+     * Clean center-crop preserving exact aspect ratio without stretching or off-center distortion.
      */
     fun updateTransform(textureView: TextureView, viewWidth: Int, viewHeight: Int) {
         if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
@@ -175,18 +175,13 @@ private class MediaPlayerHolder {
         var scaleX = 1f
         var scaleY = 1f
         if (videoRatio > viewRatio) {
-            // Video is wider than view -> scale horizontally and align right-biased
             scaleX = videoRatio / viewRatio
         } else {
-            // Video is taller than view -> scale vertically and align top-biased
             scaleY = viewRatio / videoRatio
         }
 
         val matrix = Matrix()
-        // Pivot toward right-top (0.78f, 0.18f) to keep Karim's face & torso centered cleanly on the right
-        val pivotX = viewWidth * 0.78f
-        val pivotY = viewHeight * 0.18f
-        matrix.setScale(scaleX, scaleY, pivotX, pivotY)
+        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
         textureView.post {
             textureView.setTransform(matrix)
         }

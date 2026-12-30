@@ -56,6 +56,7 @@ import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
+import app.bouffetrack.ui.components.CoachVideoRewardDialog
 import app.bouffetrack.ui.components.HealthLogModalSheet
 import app.bouffetrack.ui.components.NutriScoreBadge
 import app.bouffetrack.ui.components.bpCategoryColor
@@ -77,6 +78,7 @@ fun StatsScreen(
     val exportMessage by viewModel.exportMessage.collectAsStateWithLifecycle()
     var pendingExportDays by remember { mutableStateOf<Int?>(null) }
     var showHealthLogSheet by remember { mutableStateOf(false) }
+    var playingVideoScene by remember { mutableStateOf<CoachScene?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshHealthSummary()
@@ -142,9 +144,15 @@ fun StatsScreen(
             }
         }
 
-        // Cinematic Coach Karim Banner: Sweaty Football scene once unlocked, otherwise mood coach!
+        // Cinematic Coach Karim Banner: Sweaty Football/Running scene once unlocked, with clean 16:9 Clip trigger!
         item {
+            val runningUnlocked = CoachRewardId.RUNNING_SWEAT.storageKey in state.unlockedCoachScenes
             val footballUnlocked = CoachRewardId.FOOTBALL.storageKey in state.unlockedCoachScenes
+            val statsScene = when {
+                runningUnlocked -> CoachScene.RUNNING
+                footballUnlocked -> CoachScene.FOOTBALL
+                else -> coachSceneForMood(verdictMood)
+            }
             val accent = when (verdictMood) {
                 CoachMood.STRICT -> CoralFlame
                 CoachMood.PROUD -> MintSpark
@@ -152,16 +160,19 @@ fun StatsScreen(
                 CoachMood.DEFAULT -> VoltLime
             }
             CoachCinematicBanner(
-                scene = if (footballUnlocked) CoachScene.FOOTBALL else coachSceneForMood(verdictMood),
-                eyebrow = if (footballUnlocked) {
-                    "Débrief après-match · ${state.selectedDays}j"
-                } else {
-                    "Bilan ${state.selectedDays}j · 🔒 Foot à 6 000 pas ou Score 80+"
+                scene = statsScene,
+                eyebrow = when {
+                    runningUnlocked -> "Débrief footing · ${state.selectedDays}j"
+                    footballUnlocked -> "Débrief après-match · ${state.selectedDays}j"
+                    else -> "Bilan ${state.selectedDays}j · 🔒 Foot à 6 000 pas ou Score 80+"
                 },
                 title = if (state.coachFlirtyMode) "Le bilan de Karim" else "Bilan nutrition (${state.selectedDays}j)",
                 message = verdictText,
                 height = 196.dp,
-                accentColor = accent
+                accentColor = accent,
+                onPlayClipClick = if (statsScene.videoRes != null) {
+                    { playingVideoScene = statsScene }
+                } else null
             )
         }
 
@@ -667,6 +678,13 @@ fun StatsScreen(
             initialDiastolic = latestBp?.diastolicMmHg,
             onDismiss = { showHealthLogSheet = false },
             onSave = viewModel::logHealthMeasure
+        )
+    }
+
+    playingVideoScene?.let { videoScene ->
+        CoachVideoRewardDialog(
+            scene = videoScene,
+            onDismiss = { playingVideoScene = null }
         )
     }
 }

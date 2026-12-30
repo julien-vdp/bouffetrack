@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -68,7 +69,7 @@ import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachTrophyGallerySheet
-import app.bouffetrack.ui.components.LoopingRawVideoBackground
+import app.bouffetrack.ui.components.CoachVideoRewardDialog
 import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
@@ -95,6 +96,7 @@ fun CoachChatScreen(
     var inputText by remember { mutableStateOf("") }
     var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
     var showTrophyGallery by remember { mutableStateOf(false) }
+    var playingVideoScene by remember { mutableStateOf<CoachScene?>(null) }
     val listState = rememberLazyListState()
 
     val unlockedScenes = remember(state.rewards.unlockedIds) {
@@ -139,12 +141,6 @@ fun CoachChatScreen(
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
-            currentScene.videoRes?.let { resId ->
-                LoopingRawVideoBackground(
-                    rawResId = resId,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -194,6 +190,34 @@ fun CoachChatScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (currentScene.videoRes != null) {
+                            Surface(
+                                onClick = { playingVideoScene = currentScene },
+                                shape = RoundedCornerShape(100.dp),
+                                color = Color(0xCC0A0D0C),
+                                border = BorderStroke(1.dp, VoltLime.copy(alpha = 0.65f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = "Voir le clip",
+                                        tint = VoltLime,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Clip",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = VoltLime
+                                    )
+                                }
+                            }
+                        }
+
                         Surface(
                             onClick = { showTrophyGallery = true },
                             shape = RoundedCornerShape(100.dp),
@@ -540,7 +564,16 @@ fun CoachChatScreen(
         CoachTrophyGallerySheet(
             rewardsState = state.rewards,
             onDismiss = { showTrophyGallery = false },
-            onSelectUnlockedScene = { chosen -> pinnedScene = chosen }
+            onSelectUnlockedScene = { chosen -> pinnedScene = chosen },
+            onPlaySceneClip = { chosen -> playingVideoScene = chosen }
+        )
+    }
+
+    playingVideoScene?.let { videoScene ->
+        CoachVideoRewardDialog(
+            scene = videoScene,
+            onDismiss = { playingVideoScene = null },
+            onEquipScene = { pinnedScene = videoScene }
         )
     }
 }
