@@ -1,6 +1,7 @@
 package app.bouffetrack.data.remote
 
 import app.bouffetrack.data.local.UserPreferencesRepository
+import app.bouffetrack.domain.model.AiMealAnalysis
 import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
@@ -62,6 +63,32 @@ private data class AiGoalJsonPayload(
     val fatGrams: Int = 70,
     val fiberGrams: Int = 30,
     val explanation: String = ""
+)
+
+@Serializable
+data class SuggestedMealOption(
+    val title: String = "",
+    val description: String = "",
+    val gramsTotal: Double = 300.0,
+    val caloriesKcal: Double = 450.0,
+    val proteinGrams: Double = 35.0,
+    val carbsGrams: Double = 40.0,
+    val fatGrams: Double = 14.0,
+    val fiberGrams: Double = 8.0,
+    val saltGrams: Double = 0.8,
+    val nutriScore: String = "A",
+    val karimNote: String = ""
+)
+
+@Serializable
+private data class MealSuggestionsResponse(
+    val coachIntro: String = "",
+    val suggestions: List<SuggestedMealOption> = emptyList()
+)
+
+data class MealSuggestionsResult(
+    val coachIntro: String,
+    val suggestions: List<SuggestedMealOption>
 )
 
 @Singleton
@@ -213,6 +240,149 @@ class GeminiCoachAdvisor @Inject constructor(
             tdeeKcal = baseline.tdeeKcal,
             goals = safeGoals,
             explanationFr = parsed.explanation.ifBlank { baseline.explanationFr }
+        )
+    }
+
+    /**
+     * Parses a natural spoken or typed French meal description into structured nutrition items.
+     */
+    suspend fun parseSpokenMeal(spokenText: String): Result<AiMealAnalysis> = runCatching {
+        val cleanText = spokenText.trim()
+        require(cleanText.length >= 3) { "Dicte ou écris au moins un aliment." }
+        val settings = preferencesRepository.getSettings()
+        val apiKey = settings.geminiApiKey.trim()
+        require(apiKey.isNotBlank()) {
+            "Ajoute ta clé gratuite Google AI Studio dans Réglages pour utiliser la saisie vocale IA."
+        }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
+
+        val prompt = """
+            ${buildPersonaInstruction(settings.coachFlirtyMode)}
+
+            L'utilisateur a dicté son repas en français : "$cleanText"
+            Décompose ce repas en aliments individuels réalistes avec leurs quantités en grammes et valeurs nutritionnelles (valeurs françaises Ciqual).
+            Réponds UNIQUEMENT en JSON valide respectant exactement ce schéma :
+            {
+              "dishTitle": "Nom court du repas",
+              "qualitySummary": "Commentaire pédagogique court de Karim (1-2 phrases, sans le mot carré)",
+              "items": [
+                {
+                  "name": "Nom de l'aliment en français",
+                  "estimatedGrams": 150.0,
+                  "caloriesKcal": 210.0,
+                  "proteinGrams": 25.0,
+                  "carbsGrams": 2.0,
+                  "sugarsGrams": 0.5,
+                  "fatGrams": 10.0,
+                  "saturatedFatGrams": 2.5,
+                  "fiberGrams": 0.0,
+                  "saltGrams": 0.4,
+                  "estimatedNutriScore": "A",
+                  "estimatedNovaGroup": 1,
+                  "confidence": 0.88
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val payload = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    }
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.25)
+                put("maxOutputTokens", 1200)
+                put("responseMimeType", "application/json")
+            }
+        }
+
+        val rawText = callGemini(apiKey, model, payload)
+        val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        json.decodeFromString<AiMealAnalysis>(cleanJson)
+    }
+
+    /**
+     * Suggests 3 concrete meal/snack ideas tailored to remaining daily calories, protein, fiber & salt budget.
+     */
+    suspend fun suggestNextMeals(
+        summary: DailySummary,
+        goals: DailyGoals,
+        mealLabelFr: String,
+        latestBp: HealthLogEntry? = null
+    ): Result<MealSuggestionsResult> = runCatching {
+        val settings = preferencesRepository.getSettings()
+        val apiKey = settings.geminiApiKey.trim()
+        require(apiKey.isNotBlank()) {
+            "Ajoute ta clé gratuite Google AI Studio dans Réglages pour les idées repas IA de Karim."
+        }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
+
+        val remKcal = (goals.caloriesKcal - summary.totalCalories).roundToInt().coerceAtLeast(180)
+        val remProt = (goals.proteinGrams - summary.totalProtein).roundToInt().coerceAtLeast(15)
+        val remFiber = (goals.fiberGrams - summary.totalFiber).roundToInt().coerceAtLeast(4)
+        val remSalt = (5.0 - summary.totalSalt).coerceAtLeast(0.3)
+
+        val prompt = """
+            ${buildPersonaInstruction(settings.coachFlirtyMode)}
+
+            Propose exactement 3 idées concrètes, simples et réalistes pour le prochain repas ($mealLabelFr) en fonction de ce qu'il reste à l'utilisateur aujourd'hui :
+            - Calories restantes : ~$remKcal kcal
+            - Protéines manquantes : ~$remProt g
+            - Fibres manquantes : ~$remFiber g
+            - Marge de sel restante (objectif < 5g/j) : ${"%.1f".format(remSalt)} g
+            - Suivi tension artérielle : ${if (settings.bodyProfile.monitorsBloodPressure) "OUI (privilégie peu de sel, herbes/épices, légumes riches en potassium)" else "Non"}
+            ${latestBp?.formattedBp?.let { "- Dernière tension : $it" } ?: ""}
+
+            Réponds UNIQUEMENT en JSON valide respectant ce schéma exact :
+            {
+              "coachIntro": "1 phrase punchy de Karim adaptée à ses macros restantes (sans le mot carré)",
+              "suggestions": [
+                {
+                  "title": "Nom appétissant du plat",
+                  "description": "Ingrédients avec grammes exacts (ex: 150g poulet grillé, 180g brocolis, 60g quinoa)",
+                  "gramsTotal": 390.0,
+                  "caloriesKcal": 480.0,
+                  "proteinGrams": 42.0,
+                  "carbsGrams": 44.0,
+                  "fatGrams": 12.0,
+                  "fiberGrams": 9.0,
+                  "saltGrams": 0.6,
+                  "nutriScore": "A",
+                  "karimNote": "Pourquoi ce plat colle pile à ton objectif du soir"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val payload = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    }
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.7)
+                put("maxOutputTokens", 1400)
+                put("responseMimeType", "application/json")
+            }
+        }
+
+        val rawText = callGemini(apiKey, model, payload)
+        val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val parsed = json.decodeFromString<MealSuggestionsResponse>(cleanJson)
+        MealSuggestionsResult(
+            coachIntro = parsed.coachIntro.ifBlank { "Voici 3 options taillées sur tes macros restantes." },
+            suggestions = parsed.suggestions
         )
     }
 

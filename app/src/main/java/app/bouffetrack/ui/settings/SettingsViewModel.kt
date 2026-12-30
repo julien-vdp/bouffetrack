@@ -1,7 +1,10 @@
 package app.bouffetrack.ui.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.bouffetrack.data.export.FullBackupManager
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.local.UserPreferencesRepository
@@ -16,8 +19,12 @@ import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.UserBodyProfile
 import app.bouffetrack.domain.util.CalorieGoalCalculator
-import kotlinx.coroutines.flow.firstOrNull
+import app.bouffetrack.notifications.CoachReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,8 +48,10 @@ data class HealthConnectUiStatus(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val preferencesRepository: UserPreferencesRepository,
     private val repository: NutritionRepository,
+    private val backupManager: FullBackupManager,
     private val coachAdvisor: GeminiCoachAdvisor,
     private val updateChecker: GitHubUpdateChecker,
     private val healthConnectManager: HealthConnectManager,
@@ -117,6 +126,76 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setThemeMode(mode)
             _savedFeedback.value = "Thème ${mode.labelFr.lowercase()} appliqué."
+        }
+    }
+
+    fun setBpReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setBpReminderEnabled(enabled)
+            val current = preferencesRepository.getSettings()
+            CoachReminderScheduler.syncReminders(
+                context = context,
+                bpReminderEnabled = enabled,
+                coachEveningEnabled = current.coachEveningReminderEnabled
+            )
+            _savedFeedback.value = if (enabled) {
+                "Rappels tension activés (08h30 & 20h00) ✓"
+            } else {
+                "Rappels tension désactivés."
+            }
+        }
+    }
+
+    fun setCoachEveningReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCoachEveningReminderEnabled(enabled)
+            val current = preferencesRepository.getSettings()
+            CoachReminderScheduler.syncReminders(
+                context = context,
+                bpReminderEnabled = current.bpReminderEnabled,
+                coachEveningEnabled = enabled
+            )
+            _savedFeedback.value = if (enabled) {
+                "Relance Coach Karim du soir activée (20h30) 🔥"
+            } else {
+                "Relance Coach Karim désactivée."
+            }
+        }
+    }
+
+    fun exportFullBackup(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        backupManager.exportToStream(out)
+                    } ?: error("Impossible d'écrire le fichier.")
+                }
+            }
+            _savedFeedback.value = result.fold(
+                onSuccess = { s ->
+                    "Sauvegarde réussie : ${s.mealEntriesCount} entrées, ${s.savedMealsCount} repas, ${s.healthLogsCount} mesures, ${s.unlockedScenesCount} trophées."
+                },
+                onFailure = { err -> "Erreur sauvegarde : ${err.message}" }
+            )
+        }
+    }
+
+    fun importFullBackup(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        backupManager.importFromStream(input)
+                    } ?: error("Impossible de lire le fichier.")
+                }
+            }
+            _savedFeedback.value = result.fold(
+                onSuccess = { s ->
+                    "Restauration réussie : ${s.mealEntriesCount} entrées, ${s.savedMealsCount} repas, ${s.healthLogsCount} mesures !"
+                },
+                onFailure = { err -> "Erreur restauration : ${err.message}" }
+            )
         }
     }
 

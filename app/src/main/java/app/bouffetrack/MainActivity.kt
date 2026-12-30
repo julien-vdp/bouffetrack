@@ -1,5 +1,6 @@
 package app.bouffetrack
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,6 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.UserSettings
@@ -24,9 +26,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var preferencesRepository: UserPreferencesRepository
 
+    private val pendingShortcut = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingShortcut.value = intent?.getStringExtra(EXTRA_SHORTCUT_ACTION)
+
         setContent {
             val settings by preferencesRepository.settingsFlow.collectAsState(initial = UserSettings())
             val systemDark = isSystemInDarkTheme()
@@ -46,8 +52,21 @@ class MainActivity : ComponentActivity() {
             }
 
             BouffetrackTheme(darkTheme = useDarkTheme) {
-                BouffetrackAppRoot()
+                BouffetrackAppRoot(
+                    shortcutAction = pendingShortcut.value,
+                    onConsumeShortcut = { pendingShortcut.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingShortcut.value = intent.getStringExtra(EXTRA_SHORTCUT_ACTION)
+    }
+
+    companion object {
+        const val EXTRA_SHORTCUT_ACTION = "extra_shortcut_action"
     }
 }

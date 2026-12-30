@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -50,6 +51,7 @@ import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.SavedMeal
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
+import app.bouffetrack.ui.theme.VioletPulse
 import app.bouffetrack.ui.theme.VoltLime
 import coil3.compose.AsyncImage
 import java.io.File
@@ -64,6 +66,7 @@ fun AddDishModalSheet(
     showerUnlocked: Boolean = false,
     onDismiss: () -> Unit,
     onPickPhotoAi: (MealType) -> Unit,
+    onPickVoiceAi: (() -> Unit)? = null,
     onPickBarcode: (MealType) -> Unit,
     onPickManualOrSearch: (MealType) -> Unit,
     onQuickAddHistoryDish: (DishHistoryItem, MealType) -> Unit,
@@ -214,6 +217,20 @@ fun AddDishModalSheet(
                         onPickManualOrSearch(selectedMeal)
                     },
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (onPickVoiceAi != null) {
+                BentoAddTile(
+                    icon = Icons.Default.Mic,
+                    title = "Dicter à la voix (IA)",
+                    subtitle = "Dis ton repas à Karim pour calculer les macros",
+                    accent = VioletPulse,
+                    onClick = {
+                        onDismiss()
+                        onPickVoiceAi()
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 

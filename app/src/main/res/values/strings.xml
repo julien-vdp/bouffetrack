@@ -3,4 +3,6 @@
     <string name="app_name">Bouffetrack</string>
     <string name="widget_coach_label">Coach Karim (1×1)</string>
     <string name="widget_coach_desc">Ton coach repas gamifié : série en cours et accès 1 tap</string>
+    <string name="widget_quick_bar_label">Barre rapide Bouffetrack (4×1)</string>
+    <string name="widget_quick_bar_desc">Calories restantes, protéines et accès 1 tap Photo IA, Scan &amp; Tension</string>
 </resources>

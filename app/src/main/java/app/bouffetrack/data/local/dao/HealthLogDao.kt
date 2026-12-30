@@ -13,6 +13,9 @@ interface HealthLogDao {
     @Query("SELECT * FROM health_logs ORDER BY timestampMillis DESC LIMIT 60")
     fun observeRecentLogs(): Flow<List<HealthLogEntity>>
 
+    @Query("SELECT * FROM health_logs ORDER BY timestampMillis DESC")
+    suspend fun getAllLogs(): List<HealthLogEntity>
+
     @Query("SELECT * FROM health_logs WHERE date = :date ORDER BY timestampMillis DESC")
     fun observeLogsForDate(date: String): Flow<List<HealthLogEntity>>
 

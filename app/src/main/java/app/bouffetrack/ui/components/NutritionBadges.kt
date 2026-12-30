@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +62,17 @@ fun novaColor(nova: NovaGroup): Color = when (nova) {
 }
 
 @Composable
+fun NutriScoreDot(score: NutriScore, modifier: Modifier = Modifier) {
+    if (score == NutriScore.UNKNOWN) return
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(nutriScoreColor(score))
+    )
+}
+
+@Composable
 fun NutriScoreBadge(score: NutriScore, modifier: Modifier = Modifier) {
     if (score == NutriScore.UNKNOWN) return
     val bg = nutriScoreColor(score)
@@ -102,14 +114,15 @@ fun NovaBadge(nova: NovaGroup, modifier: Modifier = Modifier) {
 }
 
 /**
- * Material 3 Expressive spring-animated Calorie Gauge (260° athletic arc).
+ * Luminous flagship 250° spring-animated Calorie Ring with ambient outer halo.
  */
 @Composable
 fun CalorieProgressRing(
     consumedKcal: Double,
     goalKcal: Int,
-    size: Dp = 136.dp,
+    size: Dp = 148.dp,
     onDarkSurface: Boolean = false,
+    showRemainingCenter: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val rawProgress = (consumedKcal / goalKcal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
@@ -121,9 +134,10 @@ fun CalorieProgressRing(
         ),
         label = "calorieArcProgress"
     )
+    val remaining = (goalKcal - consumedKcal).roundToInt()
     val isOver = consumedKcal > goalKcal
     val trackColor = if (onDarkSurface) {
-        Color.White.copy(alpha = 0.12f)
+        Color.White.copy(alpha = 0.10f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerHighest
     }
@@ -133,40 +147,124 @@ fun CalorieProgressRing(
         else -> MaterialTheme.colorScheme.primary
     }
     val mainTextColor = if (onDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface
-    val subTextColor = if (onDarkSurface) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val subTextColor = if (onDarkSurface) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
-            val stroke = Stroke(width = 13.dp.toPx(), cap = StrokeCap.Round)
-            // 260-degree modern athletic gauge
+            val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
+            val glowStroke = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round)
             drawArc(
                 color = trackColor,
-                startAngle = 140f,
-                sweepAngle = 260f,
+                startAngle = 145f,
+                sweepAngle = 250f,
                 useCenter = false,
                 style = stroke
             )
             if (animatedProgress > 0.005f) {
+                // Soft ambient luminous glow under active arc
+                drawArc(
+                    color = activeColor.copy(alpha = 0.18f),
+                    startAngle = 145f,
+                    sweepAngle = 250f * animatedProgress,
+                    useCenter = false,
+                    style = glowStroke
+                )
                 drawArc(
                     color = activeColor,
-                    startAngle = 140f,
-                    sweepAngle = 260f * animatedProgress,
+                    startAngle = 145f,
+                    sweepAngle = 250f * animatedProgress,
                     useCenter = false,
                     style = stroke
                 )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (showRemainingCenter) {
+                Text(
+                    text = if (remaining >= 0) "$remaining" else "+${-remaining}",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Black,
+                    color = if (isOver) CoralFlame else mainTextColor
+                )
+                Text(
+                    text = if (remaining >= 0) "kcal rest." else "au-dessus",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subTextColor
+                )
+                Text(
+                    text = "${consumedKcal.roundToInt()} / $goalKcal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subTextColor.copy(alpha = 0.72f)
+                )
+            } else {
+                Text(
+                    text = "${consumedKcal.roundToInt()}",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Black,
+                    color = mainTextColor
+                )
+                Text(
+                    text = "/ $goalKcal kcal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subTextColor
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact borderless macro column designed to sit cleanly inside the Hero Card.
+ */
+@Composable
+fun CompactMacroGauge(
+    label: String,
+    currentGrams: Double,
+    goalGrams: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val targetRatio = (currentGrams / goalGrams.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+    val animatedRatio by animateFloatAsState(
+        targetValue = targetRatio,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "compactMacro_$label"
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(RoundedCornerShape(100.dp))
+                .background(color.copy(alpha = 0.16f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedRatio)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(color)
+            )
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "${consumedKcal.roundToInt()}",
-                style = MaterialTheme.typography.displaySmall,
+                text = "${currentGrams.roundToInt()}",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Black,
-                color = mainTextColor
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "/ $goalKcal kcal",
+                text = "/${goalGrams}g",
                 style = MaterialTheme.typography.labelSmall,
-                color = subTextColor
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -216,14 +314,14 @@ fun MacroProgressBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(7.dp)
                 .clip(RoundedCornerShape(100.dp))
                 .background(trackColor)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(animatedRatio)
-                    .height(8.dp)
+                    .height(7.dp)
                     .clip(RoundedCornerShape(100.dp))
                     .background(color)
             )

@@ -44,7 +44,9 @@ data class UserSettings(
     val syncNutritionToHealthConnect: Boolean = false,
     val coachFlirtyMode: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
-    val unlockedCoachScenes: Set<String> = emptySet()
+    val unlockedCoachScenes: Set<String> = emptySet(),
+    val bpReminderEnabled: Boolean = false,
+    val coachEveningReminderEnabled: Boolean = false
 ) {
     companion object {
         const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -78,6 +80,8 @@ class UserPreferencesRepository @Inject constructor(
         val COACH_FLIRTY_MODE = booleanPreferencesKey("coach_flirty_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val UNLOCKED_COACH_SCENES = stringSetPreferencesKey("unlocked_coach_scenes")
+        val BP_REMINDER_ENABLED = booleanPreferencesKey("bp_reminder_enabled")
+        val COACH_EVENING_REMINDER_ENABLED = booleanPreferencesKey("coach_evening_reminder_enabled")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -106,7 +110,9 @@ class UserPreferencesRepository @Inject constructor(
             syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false,
             coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true,
             themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
-            unlockedCoachScenes = prefs[Keys.UNLOCKED_COACH_SCENES] ?: emptySet()
+            unlockedCoachScenes = prefs[Keys.UNLOCKED_COACH_SCENES] ?: emptySet(),
+            bpReminderEnabled = prefs[Keys.BP_REMINDER_ENABLED] ?: false,
+            coachEveningReminderEnabled = prefs[Keys.COACH_EVENING_REMINDER_ENABLED] ?: false
         )
     }
 
@@ -179,6 +185,18 @@ class UserPreferencesRepository @Inject constructor(
             if (!current.containsAll(sceneKeys)) {
                 prefs[Keys.UNLOCKED_COACH_SCENES] = current + sceneKeys
             }
+        }
+    }
+
+    suspend fun setBpReminderEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.BP_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setCoachEveningReminderEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COACH_EVENING_REMINDER_ENABLED] = enabled
         }
     }
 }

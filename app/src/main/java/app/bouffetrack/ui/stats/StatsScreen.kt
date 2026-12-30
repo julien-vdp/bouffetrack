@@ -43,13 +43,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.BloodPressureCategory
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardId
@@ -89,6 +94,14 @@ fun StatsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.exportCsvToUri(uri, pendingExportDays)
+        }
+    }
+
+    val createHealthReportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportHealthReportCsvToUri(uri)
         }
     }
 
@@ -132,13 +145,19 @@ fun StatsScreen(
                         selected = state.selectedDays == 7,
                         onClick = { viewModel.selectPeriod(7) },
                         shape = RoundedCornerShape(100.dp),
-                        label = { Text("7 jours", fontWeight = FontWeight.Bold) }
+                        label = { Text("7j", fontWeight = FontWeight.Bold) }
                     )
                     FilterChip(
                         selected = state.selectedDays == 30,
                         onClick = { viewModel.selectPeriod(30) },
                         shape = RoundedCornerShape(100.dp),
-                        label = { Text("30 jours", fontWeight = FontWeight.Bold) }
+                        label = { Text("30j", fontWeight = FontWeight.Bold) }
+                    )
+                    FilterChip(
+                        selected = state.selectedDays == 90,
+                        onClick = { viewModel.selectPeriod(90) },
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("90j", fontWeight = FontWeight.Bold) }
                     )
                 }
             }
@@ -481,6 +500,52 @@ fun StatsScreen(
                         }
                     }
 
+                    if (bpLogs.size >= 2) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Courbe tension (SYS corail · DIA cyan · zone verte < 130/85)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            BloodPressureTrendChart(
+                                logs = bpLogs.reversed(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(132.dp)
+                            )
+                        }
+                    }
+
+                    if (weightLogs.size >= 2) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Courbe poids (${state.selectedDays}j)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            WeightTrendChart(
+                                logs = weightLogs.reversed(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                            )
+                        }
+                    }
+
+                    if (state.healthLogs.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                createHealthReportLauncher.launch("bouffetrack_tension_poids_${LocalDate.now()}.csv")
+                            },
+                            shape = RoundedCornerShape(100.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Exporter rapport médecin (CSV)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
                     if (state.healthLogs.isEmpty()) {
                         Text(
                             text = "Aucune mesure sur les ${state.selectedDays} derniers jours. Appuie sur « + Saisir » pour suivre ta tension et ton poids.",
@@ -741,5 +806,113 @@ private fun CalorieTrendChart(
             strokeWidth = 2.5f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
         )
+    }
+}
+
+@Composable
+private fun BloodPressureTrendChart(
+    logs: List<HealthLogEntry>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (logs.size < 2) return@Canvas
+        val minVal = 55f
+        val maxVal = maxOf(165f, (logs.maxOfOrNull { it.systolicMmHg ?: 120 } ?: 120) + 10f)
+        fun yFor(v: Float): Float = size.height * (1f - ((v - minVal) / (maxVal - minVal)).coerceIn(0f, 1f))
+
+        // Soft green reference band between 70 and 130 mmHg
+        val topGreen = yFor(130f)
+        val bottomGreen = yFor(70f)
+        drawRect(
+            color = MintSpark.copy(alpha = 0.10f),
+            topLeft = Offset(0f, topGreen),
+            size = Size(size.width, (bottomGreen - topGreen).coerceAtLeast(1f))
+        )
+
+        // Dashed 140 mmHg alert reference line
+        val alertY = yFor(140f)
+        drawLine(
+            color = CoralFlame.copy(alpha = 0.55f),
+            start = Offset(0f, alertY),
+            end = Offset(size.width, alertY),
+            strokeWidth = 2f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+        )
+
+        val stepX = size.width / (logs.size - 1).coerceAtLeast(1)
+        val sysPath = Path()
+        val diaPath = Path()
+
+        logs.forEachIndexed { idx, log ->
+            val x = idx * stepX
+            val ySys = yFor((log.systolicMmHg ?: 120).toFloat())
+            val yDia = yFor((log.diastolicMmHg ?: 80).toFloat())
+            if (idx == 0) {
+                sysPath.moveTo(x, ySys)
+                diaPath.moveTo(x, yDia)
+            } else {
+                sysPath.lineTo(x, ySys)
+                diaPath.lineTo(x, yDia)
+            }
+        }
+
+        drawPath(sysPath, color = CoralFlame, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(diaPath, color = ElectricCyan, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+
+        logs.forEachIndexed { idx, log ->
+            val x = idx * stepX
+            val ySys = yFor((log.systolicMmHg ?: 120).toFloat())
+            val yDia = yFor((log.diastolicMmHg ?: 80).toFloat())
+            drawCircle(CoralFlame, radius = 4.5.dp.toPx(), center = Offset(x, ySys))
+            drawCircle(ElectricCyan, radius = 4.dp.toPx(), center = Offset(x, yDia))
+        }
+    }
+}
+
+@Composable
+private fun WeightTrendChart(
+    logs: List<HealthLogEntry>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val weights = logs.mapNotNull { it.weightKg?.toFloat() }
+        if (weights.size < 2) return@Canvas
+        val minW = (weights.minOrNull() ?: 60f) - 1.5f
+        val maxW = (weights.maxOrNull() ?: 80f) + 1.5f
+        val range = (maxW - minW).coerceAtLeast(2f)
+        val stepX = size.width / (weights.size - 1).coerceAtLeast(1)
+
+        val linePath = Path()
+        val fillPath = Path()
+        weights.forEachIndexed { idx, w ->
+            val x = idx * stepX
+            val y = size.height * (1f - ((w - minW) / range).coerceIn(0f, 1f))
+            if (idx == 0) {
+                linePath.moveTo(x, y)
+                fillPath.moveTo(x, size.height)
+                fillPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+            if (idx == weights.lastIndex) {
+                fillPath.lineTo(x, size.height)
+                fillPath.close()
+            }
+        }
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                listOf(ElectricCyan.copy(alpha = 0.25f), ElectricCyan.copy(alpha = 0.0f))
+            )
+        )
+        drawPath(linePath, color = ElectricCyan, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+
+        weights.forEachIndexed { idx, w ->
+            val x = idx * stepX
+            val y = size.height * (1f - ((w - minW) / range).coerceIn(0f, 1f))
+            drawCircle(ElectricCyan, radius = 4.dp.toPx(), center = Offset(x, y))
+        }
     }
 }

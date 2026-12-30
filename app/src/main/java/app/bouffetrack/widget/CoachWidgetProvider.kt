@@ -54,6 +54,7 @@ class CoachWidgetProvider : AppWidgetProvider() {
 
     companion object {
         fun requestUpdate(context: Context) {
+            QuickBarWidgetProvider.requestUpdate(context)
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, CoachWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)

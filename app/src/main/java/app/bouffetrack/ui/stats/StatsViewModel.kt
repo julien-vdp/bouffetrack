@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.bouffetrack.data.export.CsvExporter
+import app.bouffetrack.data.export.HealthReportExporter
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.repository.NutritionRepository
@@ -149,6 +150,24 @@ class StatsViewModel @Inject constructor(
             _exportMessage.value = result.fold(
                 onSuccess = { count -> "Export CSV réussi ($count ligne(s))." },
                 onFailure = { err -> "Erreur export CSV : ${err.message}" }
+            )
+        }
+    }
+
+    fun exportHealthReportCsvToUri(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val logs = uiState.value.healthLogs
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        HealthReportExporter.writeToStream(logs, out)
+                    } ?: error("Impossible d'ouvrir le fichier cible.")
+                }
+                logs.size
+            }
+            _exportMessage.value = result.fold(
+                onSuccess = { count -> "Rapport tension & poids exporté ($count mesure(s))." },
+                onFailure = { err -> "Erreur export rapport : ${err.message}" }
             )
         }
     }

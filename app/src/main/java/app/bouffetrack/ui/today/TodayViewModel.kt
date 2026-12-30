@@ -6,9 +6,13 @@ import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.remote.GeminiCoachAdvisor
 import app.bouffetrack.data.remote.GitHubUpdateChecker
+import app.bouffetrack.data.remote.MealSuggestionsResult
+import app.bouffetrack.data.remote.SuggestedMealOption
 import app.bouffetrack.data.repository.NutritionRepository
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.data.update.ApkInAppUpdater
+import app.bouffetrack.domain.model.AiMealAnalysis
+import app.bouffetrack.domain.model.AiRecognizedItem
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
@@ -19,6 +23,8 @@ import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.model.NovaGroup
+import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.model.SavedMeal
 import app.bouffetrack.domain.model.SavedMealItem
 import app.bouffetrack.domain.util.CoachMood
@@ -89,6 +95,20 @@ class TodayViewModel @Inject constructor(
     private val coachAiErrorFlow = MutableStateFlow<String?>(null)
     private val availableUpdateFlow = MutableStateFlow<GitHubReleaseInfo?>(null)
     private val actionFeedbackFlow = MutableStateFlow<String?>(null)
+
+    private val _voiceLoading = MutableStateFlow(false)
+    val voiceLoading: StateFlow<Boolean> = _voiceLoading
+    private val _voiceAnalysis = MutableStateFlow<AiMealAnalysis?>(null)
+    val voiceAnalysis: StateFlow<AiMealAnalysis?> = _voiceAnalysis
+    private val _voiceError = MutableStateFlow<String?>(null)
+    val voiceError: StateFlow<String?> = _voiceError
+
+    private val _suggestionsLoading = MutableStateFlow(false)
+    val suggestionsLoading: StateFlow<Boolean> = _suggestionsLoading
+    private val _suggestionsResult = MutableStateFlow<MealSuggestionsResult?>(null)
+    val suggestionsResult: StateFlow<MealSuggestionsResult?> = _suggestionsResult
+    private val _suggestionsError = MutableStateFlow<String?>(null)
+    val suggestionsError: StateFlow<String?> = _suggestionsError
 
     private val summaryFlow = selectedDateFlow.flatMapLatest { date ->
         repository.observeDailySummary(date.toString())
@@ -393,6 +413,102 @@ class TodayViewModel @Inject constructor(
 
     fun clearActionFeedback() {
         actionFeedbackFlow.value = null
+    }
+
+    fun resetVoiceState() {
+        _voiceAnalysis.value = null
+        _voiceError.value = null
+    }
+
+    fun parseVoiceMeal(transcript: String) {
+        if (_voiceLoading.value) return
+        viewModelScope.launch {
+            _voiceLoading.value = true
+            _voiceError.value = null
+            coachAdvisor.parseSpokenMeal(transcript)
+                .onSuccess { analysis -> _voiceAnalysis.value = analysis }
+                .onFailure { err -> _voiceError.value = err.message ?: "Impossible d'analyser la dictée." }
+            _voiceLoading.value = false
+        }
+    }
+
+    fun logVoiceItems(items: List<AiRecognizedItem>, dishTitle: String, mealType: MealType) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val date = selectedDateFlow.value.toString()
+            val entries = items.mapIndexed { idx, item ->
+                MealEntry(
+                    date = date,
+                    timestampMillis = now + idx,
+                    mealType = mealType,
+                    foodName = item.name,
+                    brand = dishTitle,
+                    source = FoodSource.AI_PHOTO,
+                    quantityGrams = item.estimatedGrams.coerceAtLeast(1.0),
+                    caloriesKcal = item.caloriesKcal.coerceAtLeast(0.0),
+                    proteinGrams = item.proteinGrams.coerceAtLeast(0.0),
+                    carbsGrams = item.carbsGrams.coerceAtLeast(0.0),
+                    sugarsGrams = item.sugarsGrams.coerceAtLeast(0.0),
+                    fatGrams = item.fatGrams.coerceAtLeast(0.0),
+                    saturatedFatGrams = item.saturatedFatGrams.coerceAtLeast(0.0),
+                    fiberGrams = item.fiberGrams.coerceAtLeast(0.0),
+                    saltGrams = item.saltGrams.coerceAtLeast(0.0),
+                    nutriScore = NutriScore.fromRaw(item.estimatedNutriScore),
+                    novaGroup = NovaGroup.fromNumber(item.estimatedNovaGroup),
+                    notes = "Saisie vocale IA"
+                )
+            }
+            repository.addMealEntries(entries)
+            _voiceAnalysis.value = null
+            actionFeedbackFlow.value = "${entries.size} aliment(s) ajoutés par la voix dans ${mealType.labelFr} ✓"
+        }
+    }
+
+    fun generateMealSuggestions(mealType: MealType) {
+        if (_suggestionsLoading.value) return
+        val snapshot = uiState.value
+        viewModelScope.launch {
+            _suggestionsLoading.value = true
+            _suggestionsError.value = null
+            coachAdvisor.suggestNextMeals(
+                summary = snapshot.summary,
+                goals = snapshot.goals,
+                mealLabelFr = mealType.labelFr,
+                latestBp = snapshot.latestBpLog
+            ).onSuccess { res ->
+                _suggestionsResult.value = res
+            }.onFailure { err ->
+                _suggestionsError.value = err.message ?: "Impossible de générer des idées."
+            }
+            _suggestionsLoading.value = false
+        }
+    }
+
+    fun logSuggestedMeal(option: SuggestedMealOption, mealType: MealType) {
+        viewModelScope.launch {
+            repository.addMealEntry(
+                MealEntry(
+                    date = selectedDateFlow.value.toString(),
+                    timestampMillis = System.currentTimeMillis(),
+                    mealType = mealType,
+                    foodName = option.title,
+                    brand = "Idée Karim",
+                    source = FoodSource.MANUAL,
+                    quantityGrams = option.gramsTotal.coerceAtLeast(50.0),
+                    caloriesKcal = option.caloriesKcal.coerceAtLeast(0.0),
+                    proteinGrams = option.proteinGrams.coerceAtLeast(0.0),
+                    carbsGrams = option.carbsGrams.coerceAtLeast(0.0),
+                    fatGrams = option.fatGrams.coerceAtLeast(0.0),
+                    fiberGrams = option.fiberGrams.coerceAtLeast(0.0),
+                    saltGrams = option.saltGrams.coerceAtLeast(0.0),
+                    nutriScore = NutriScore.fromRaw(option.nutriScore),
+                    novaGroup = NovaGroup.GROUP_1,
+                    notes = option.description
+                )
+            )
+            actionFeedbackFlow.value = "« ${option.title} » ajouté dans ${mealType.labelFr} ✓"
+        }
     }
 
     private data class HealthBundle(

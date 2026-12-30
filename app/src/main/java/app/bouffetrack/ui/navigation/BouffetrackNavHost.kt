@@ -38,7 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +87,8 @@ private enum class TopTab(
 
 @Composable
 fun BouffetrackAppRoot(
+    shortcutAction: String? = null,
+    onConsumeShortcut: () -> Unit = {},
     quickAddViewModel: QuickAddViewModel = hiltViewModel()
 ) {
     val navController = rememberNavController()
@@ -94,6 +98,7 @@ fun BouffetrackAppRoot(
     val savedMeals by quickAddViewModel.savedMeals.collectAsStateWithLifecycle()
     val showerUnlocked by quickAddViewModel.showerUnlocked.collectAsStateWithLifecycle()
     var showGlobalAddSheet by remember { mutableStateOf(false) }
+    var openHealthLogSignal by remember { mutableIntStateOf(0) }
 
     val showFloatingDock = TopTab.entries.any { tab ->
         currentDest?.hierarchy?.any { it.route == tab.route } == true
@@ -115,6 +120,21 @@ fun BouffetrackAppRoot(
             in 11..15 -> MealType.LUNCH
             in 18..22 -> MealType.DINNER
             else -> MealType.SNACK
+        }
+    }
+
+    LaunchedEffect(shortcutAction) {
+        if (shortcutAction != null) {
+            val today = LocalDate.now().toString()
+            when (shortcutAction) {
+                "photo" -> navController.navigate("photo/$today/${defaultMeal.name}")
+                "scan" -> navController.navigate("scan/$today/${defaultMeal.name}")
+                "health_log" -> {
+                    switchToTab(TopTab.TODAY)
+                    openHealthLogSignal += 1
+                }
+            }
+            onConsumeShortcut()
         }
     }
 
@@ -142,7 +162,8 @@ fun BouffetrackAppRoot(
                         navController.navigate("photo/$date/${meal.name}")
                     },
                     onOpenHistoryTab = { switchToTab(TopTab.HISTORY) },
-                    onOpenCoachChat = { navController.navigate("coach") }
+                    onOpenCoachChat = { navController.navigate("coach") },
+                    openHealthLogSignal = openHealthLogSignal
                 )
             }
 
