@@ -22,3 +22,6 @@ signing.properties
 captures/
 .cxx/
 .kotlin/
+
+# Temporary local helper folder for Runway prompts/assets
+karim_pour_runway/

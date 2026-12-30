@@ -1,6 +1,7 @@
 package app.bouffetrack.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,14 +70,27 @@ enum class CoachScene(
     @DrawableRes val drawableRes: Int,
     val labelFr: String,
     val moodTag: String,
-    val rewardId: CoachRewardId? = null
+    val rewardId: CoachRewardId? = null,
+    @RawRes val videoRes: Int? = null
 ) {
     DEFAULT(R.drawable.img_coach_karim, "Coach Karim", "En poste"),
     STRICT(R.drawable.img_coach_karim_strict, "Recadrage", "Mode strict"),
     PROUD(R.drawable.img_coach_karim_proud, "Fier de toi", "Validé"),
     FIRE(R.drawable.img_coach_karim_fire, "En feu", "Série"),
-    SHOWER(R.drawable.img_coach_karim_shower, "Sortie de douche", "Bonus Vestiaire", CoachRewardId.SHOWER),
-    FOOTBALL(R.drawable.img_coach_karim_football, "Retour de foot", "Bonus Après-match", CoachRewardId.FOOTBALL),
+    SHOWER(
+        drawableRes = R.drawable.img_coach_karim_shower,
+        labelFr = "Sortie de douche",
+        moodTag = "Bonus Vestiaire",
+        rewardId = CoachRewardId.SHOWER,
+        videoRes = R.raw.video_coach_karim_shower
+    ),
+    FOOTBALL(
+        drawableRes = R.drawable.img_coach_karim_football,
+        labelFr = "Retour de foot",
+        moodTag = "Bonus Après-match",
+        rewardId = CoachRewardId.FOOTBALL,
+        videoRes = R.raw.video_coach_karim_football
+    ),
     RUNNING(R.drawable.img_coach_karim_running, "Retour footing", "Bonus Footing", CoachRewardId.RUNNING_SWEAT),
     GYM(R.drawable.img_coach_karim_gym, "Torse nu salle", "Bonus Muscu", CoachRewardId.GYM_SHIRTLESS),
     KITCHEN(R.drawable.img_coach_karim_kitchen, "Chef en tablier", "Bonus Cuisine", CoachRewardId.KITCHEN_APRON),
@@ -130,9 +145,9 @@ fun CoachCinematicBanner(
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle Ken Burns living cinemagraph motion on unlocked bonus reward scenes!
-            val isBonusScene = scene.rewardId != null
-            val imageScale = if (isBonusScene) {
+            // Static poster image underneath (instant render + smooth Ken Burns fallback when no video)
+            val useKenBurns = scene.rewardId != null && scene.videoRes == null
+            val imageScale = if (useKenBurns) {
                 val transition = rememberInfiniteTransition(label = "karimCinemagraph")
                 val scale by transition.animateFloat(
                     initialValue = 1.0f,
@@ -157,6 +172,14 @@ fun CoachCinematicBanner(
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
+
+            // Real Runway silent looping video seamlessly fading in over the poster!
+            scene.videoRes?.let { resId ->
+                LoopingRawVideoBackground(
+                    rawResId = resId,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -411,6 +434,12 @@ private fun RewardSceneCard(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopEnd
                 )
+                scene.videoRes?.let { resId ->
+                    LoopingRawVideoBackground(
+                        rawResId = resId,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -429,21 +458,53 @@ private fun RewardSceneCard(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = VoltLime,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "DÉBLOQUÉ · ${reward.badgeFr.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = VoltLime
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = VoltLime,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "DÉBLOQUÉ · ${reward.badgeFr.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = VoltLime
+                            )
+                        }
+                        if (scene.videoRes != null) {
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = Color(0xCC0A0D0C),
+                                border = BorderStroke(1.dp, VoltLime.copy(alpha = 0.6f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = VoltLime,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "VIDÉO",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black,
+                                        color = VoltLime
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Column(

@@ -68,6 +68,7 @@ import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachTrophyGallerySheet
+import app.bouffetrack.ui.components.LoopingRawVideoBackground
 import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
@@ -138,6 +139,12 @@ fun CoachChatScreen(
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
+            currentScene.videoRes?.let { resId ->
+                LoopingRawVideoBackground(
+                    rawResId = resId,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
