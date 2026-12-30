@@ -6,12 +6,17 @@ import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.UserSettings
+import app.bouffetrack.data.remote.GeminiCoachAdvisor
 import app.bouffetrack.data.remote.GitHubUpdateChecker
+import app.bouffetrack.data.repository.NutritionRepository
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.data.update.ApkInAppUpdater
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.model.UserBodyProfile
+import app.bouffetrack.domain.util.CalorieGoalCalculator
+import kotlinx.coroutines.flow.firstOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +42,8 @@ data class HealthConnectUiStatus(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
+    private val repository: NutritionRepository,
+    private val coachAdvisor: GeminiCoachAdvisor,
     private val updateChecker: GitHubUpdateChecker,
     private val healthConnectManager: HealthConnectManager,
     private val apkUpdater: ApkInAppUpdater
@@ -58,6 +65,12 @@ class SettingsViewModel @Inject constructor(
 
     private val _savedFeedback = MutableStateFlow<String?>(null)
     val savedFeedback: StateFlow<String?> = _savedFeedback.asStateFlow()
+
+    private val _goalCalcLoading = MutableStateFlow(false)
+    val goalCalcLoading: StateFlow<Boolean> = _goalCalcLoading.asStateFlow()
+
+    private val _goalCalcExplanation = MutableStateFlow<String?>(null)
+    val goalCalcExplanation: StateFlow<String?> = _goalCalcExplanation.asStateFlow()
 
     init {
         refreshHealthConnectStatus()
@@ -111,6 +124,35 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.updateGoals(goals)
             _savedFeedback.value = "Objectifs enregistrés."
+        }
+    }
+
+    fun calculateGoalsScientifically(profile: UserBodyProfile) {
+        viewModelScope.launch {
+            preferencesRepository.updateBodyProfile(profile)
+            val plan = CalorieGoalCalculator.calculate(profile)
+            preferencesRepository.updateGoals(plan.goals)
+            _goalCalcExplanation.value = plan.explanationFr
+            _savedFeedback.value = "Objectifs calculés : ${plan.goals.caloriesKcal} kcal · P ${plan.goals.proteinGrams}g"
+        }
+    }
+
+    fun calculateGoalsWithAi(profile: UserBodyProfile) {
+        if (_goalCalcLoading.value) return
+        viewModelScope.launch {
+            _goalCalcLoading.value = true
+            preferencesRepository.updateBodyProfile(profile)
+            val latestBp = repository.observeLatestBloodPressureLog().firstOrNull()
+            coachAdvisor.suggestGoalsWithAi(profile, latestBp)
+                .onSuccess { plan ->
+                    preferencesRepository.updateGoals(plan.goals)
+                    _goalCalcExplanation.value = plan.explanationFr
+                    _savedFeedback.value = "Karim a calibré tes objectifs : ${plan.goals.caloriesKcal} kcal !"
+                }
+                .onFailure { err ->
+                    _goalCalcExplanation.value = err.message ?: "Impossible de calculer avec l'IA."
+                }
+            _goalCalcLoading.value = false
         }
     }
 

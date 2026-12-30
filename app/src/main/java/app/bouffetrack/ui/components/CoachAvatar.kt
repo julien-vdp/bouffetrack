@@ -1,6 +1,12 @@
 package app.bouffetrack.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,11 +40,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +75,11 @@ enum class CoachScene(
     PROUD(R.drawable.img_coach_karim_proud, "Fier de toi", "Validé"),
     FIRE(R.drawable.img_coach_karim_fire, "En feu", "Série"),
     SHOWER(R.drawable.img_coach_karim_shower, "Sortie de douche", "Bonus Vestiaire", CoachRewardId.SHOWER),
-    FOOTBALL(R.drawable.img_coach_karim_football, "Retour de foot", "Bonus Après-match", CoachRewardId.FOOTBALL);
+    FOOTBALL(R.drawable.img_coach_karim_football, "Retour de foot", "Bonus Après-match", CoachRewardId.FOOTBALL),
+    RUNNING(R.drawable.img_coach_karim_running, "Retour footing", "Bonus Footing", CoachRewardId.RUNNING_SWEAT),
+    GYM(R.drawable.img_coach_karim_gym, "Torse nu salle", "Bonus Muscu", CoachRewardId.GYM_SHIRTLESS),
+    KITCHEN(R.drawable.img_coach_karim_kitchen, "Chef en tablier", "Bonus Cuisine", CoachRewardId.KITCHEN_APRON),
+    RECOVERY(R.drawable.img_coach_karim_recovery, "Détente soir", "Bonus Récup", CoachRewardId.RECOVERY_NIGHT);
 
     companion object {
         fun unlockedScenes(unlockedRewards: Set<CoachRewardId>): List<CoachScene> =
@@ -118,10 +130,30 @@ fun CoachCinematicBanner(
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle Ken Burns living cinemagraph motion on unlocked bonus reward scenes!
+            val isBonusScene = scene.rewardId != null
+            val imageScale = if (isBonusScene) {
+                val transition = rememberInfiniteTransition(label = "karimCinemagraph")
+                val scale by transition.animateFloat(
+                    initialValue = 1.0f,
+                    targetValue = 1.07f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 7500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "karimScale"
+                )
+                scale
+            } else {
+                1.0f
+            }
+
             Image(
                 painter = painterResource(id = scene.drawableRes),
                 contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = imageScale, scaleY = imageScale),
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )

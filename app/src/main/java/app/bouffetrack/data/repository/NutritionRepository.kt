@@ -6,10 +6,12 @@ import app.bouffetrack.data.local.CiqualAssetLoader
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.dao.CoachMessageDao
 import app.bouffetrack.data.local.dao.FoodItemDao
+import app.bouffetrack.data.local.dao.HealthLogDao
 import app.bouffetrack.data.local.dao.MealEntryDao
 import app.bouffetrack.data.local.dao.SavedMealDao
 import app.bouffetrack.data.local.entity.CoachMessageEntity
 import app.bouffetrack.data.local.entity.FoodItemEntity
+import app.bouffetrack.data.local.entity.HealthLogEntity
 import app.bouffetrack.data.local.entity.MealEntryEntity
 import app.bouffetrack.data.local.entity.SavedMealEntity
 import app.bouffetrack.data.local.entity.SavedMealItemEntity
@@ -20,6 +22,7 @@ import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.FoodItem
 import app.bouffetrack.domain.model.FoodSource
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.NovaGroup
@@ -46,6 +49,7 @@ class NutritionRepository @Inject constructor(
     private val mealEntryDao: MealEntryDao,
     private val savedMealDao: SavedMealDao,
     private val coachMessageDao: CoachMessageDao,
+    private val healthLogDao: HealthLogDao,
     private val ciqualAssetLoader: CiqualAssetLoader,
     private val openFoodFactsClient: OpenFoodFactsClient,
     private val multiDatabaseBarcodeClient: MultiDatabaseBarcodeClient,
@@ -209,6 +213,40 @@ class NutritionRepository @Inject constructor(
 
     suspend fun clearCoachMessages() {
         coachMessageDao.clearAll()
+    }
+
+    // ---- Daily Weight & Blood Pressure Logs ----
+
+    fun observeRecentHealthLogs(): Flow<List<HealthLogEntry>> =
+        healthLogDao.observeRecentLogs().map { list -> list.map { it.toDomain() } }
+
+    fun observeHealthLogsForDate(date: String): Flow<List<HealthLogEntry>> =
+        healthLogDao.observeLogsForDate(date).map { list -> list.map { it.toDomain() } }
+
+    fun observeHealthLogsForLastDays(days: Int, endDate: LocalDate = LocalDate.now()): Flow<List<HealthLogEntry>> {
+        val startDate = endDate.minusDays((days - 1).coerceAtLeast(0).toLong())
+        return healthLogDao.observeLogsInRange(startDate.toString(), endDate.toString())
+            .map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeLatestWeightLog(): Flow<HealthLogEntry?> =
+        healthLogDao.observeLatestWeightLog().map { it?.toDomain() }
+
+    fun observeLatestBloodPressureLog(): Flow<HealthLogEntry?> =
+        healthLogDao.observeLatestBloodPressureLog().map { it?.toDomain() }
+
+    suspend fun addHealthLog(entry: HealthLogEntry): Long {
+        val id = healthLogDao.insert(HealthLogEntity.fromDomain(entry))
+        entry.weightKg?.let { w ->
+            if (w in 35.0..250.0) {
+                preferencesRepository.updateCurrentWeight(w)
+            }
+        }
+        return id
+    }
+
+    suspend fun deleteHealthLog(id: Long) {
+        healthLogDao.deleteById(id)
     }
 
     // ---- Foods & Logging ----

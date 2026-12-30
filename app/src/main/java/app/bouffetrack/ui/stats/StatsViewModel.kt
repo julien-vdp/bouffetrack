@@ -10,7 +10,9 @@ import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.repository.NutritionRepository
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.PeriodHealthSummary
+import java.time.LocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,7 @@ data class StatsUiState(
     val summaries: List<DailySummary> = emptyList(),
     val goals: DailyGoals = DailyGoals(),
     val healthSummary: PeriodHealthSummary? = null,
+    val healthLogs: List<HealthLogEntry> = emptyList(),
     val coachFlirtyMode: Boolean = true,
     val unlockedCoachScenes: Set<String> = emptySet()
 ) {
@@ -81,14 +84,16 @@ class StatsViewModel @Inject constructor(
     val uiState: StateFlow<StatsUiState> = combine(
         selectedDaysFlow,
         selectedDaysFlow.flatMapLatest { days -> repository.observeSummariesForLastDays(days) },
+        selectedDaysFlow.flatMapLatest { days -> repository.observeHealthLogsForLastDays(days) },
         preferencesRepository.settingsFlow,
         healthSummaryFlow
-    ) { days, summaries, settings, health ->
+    ) { days, summaries, logs, settings, health ->
         StatsUiState(
             selectedDays = days,
             summaries = summaries,
             goals = settings.goals,
             healthSummary = health,
+            healthLogs = logs.sortedByDescending { it.timestampMillis },
             coachFlirtyMode = settings.coachFlirtyMode,
             unlockedCoachScenes = settings.unlockedCoachScenes
         )
@@ -97,6 +102,27 @@ class StatsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = StatsUiState()
     )
+
+    fun logHealthMeasure(weightKg: Double?, systolic: Int?, diastolic: Int?, pulse: Int?, notes: String) {
+        viewModelScope.launch {
+            repository.addHealthLog(
+                HealthLogEntry(
+                    date = LocalDate.now().toString(),
+                    weightKg = weightKg,
+                    systolicMmHg = systolic,
+                    diastolicMmHg = diastolic,
+                    pulseBpm = pulse,
+                    notes = notes
+                )
+            )
+        }
+    }
+
+    fun deleteHealthLog(id: Long) {
+        viewModelScope.launch {
+            repository.deleteHealthLog(id)
+        }
+    }
 
     fun selectPeriod(days: Int) {
         selectedDaysFlow.value = days

@@ -18,15 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.bouffetrack.domain.model.BloodPressureCategory
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.CoachMood
@@ -50,7 +56,9 @@ import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
+import app.bouffetrack.ui.components.HealthLogModalSheet
 import app.bouffetrack.ui.components.NutriScoreBadge
+import app.bouffetrack.ui.components.bpCategoryColor
 import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.CoralFlame
 import app.bouffetrack.ui.theme.ElectricCyan
@@ -68,6 +76,7 @@ fun StatsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val exportMessage by viewModel.exportMessage.collectAsStateWithLifecycle()
     var pendingExportDays by remember { mutableStateOf<Int?>(null) }
+    var showHealthLogSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshHealthSummary()
@@ -361,6 +370,162 @@ fun StatsScreen(
             }
         }
 
+        // Weight & Blood Pressure Tracking Card (7j / 30j)
+        item {
+            val bpLogs = state.healthLogs.filter { it.hasBloodPressure }
+            val weightLogs = state.healthLogs.filter { it.weightKg != null }
+            val avgSys = bpLogs.takeIf { it.isNotEmpty() }?.mapNotNull { it.systolicMmHg }?.average()?.roundToInt()
+            val avgDia = bpLogs.takeIf { it.isNotEmpty() }?.mapNotNull { it.diastolicMmHg }?.average()?.roundToInt()
+            val avgCat = BloodPressureCategory.classify(avgSys, avgDia)
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = CoralFlame)
+                            Text(
+                                text = "Poids & Tension (${state.selectedDays}j)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Surface(
+                            onClick = { showHealthLogSheet = true },
+                            shape = RoundedCornerShape(100.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Saisir",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Tension moy.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = if (avgSys != null && avgDia != null) "$avgSys/$avgDia" else "—",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Black,
+                                color = if (avgSys != null) bpCategoryColor(avgCat) else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (avgCat != BloodPressureCategory.UNKNOWN) {
+                                Text(
+                                    text = avgCat.labelFr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = bpCategoryColor(avgCat),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Column {
+                            Text("Dernier poids", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = weightLogs.firstOrNull()?.weightKg?.let { "%.1f kg".format(Locale.FRANCE, it) } ?: "—",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Black,
+                                color = ElectricCyan
+                            )
+                        }
+                        Column {
+                            Text("Mesures", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "${state.healthLogs.size}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+
+                    if (state.healthLogs.isEmpty()) {
+                        Text(
+                            text = "Aucune mesure sur les ${state.selectedDays} derniers jours. Appuie sur « + Saisir » pour suivre ta tension et ton poids.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            state.healthLogs.take(5).forEach { log ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            val parts = buildList {
+                                                log.weightKg?.let { add("%.1f kg".format(Locale.FRANCE, it)) }
+                                                log.formattedBp?.let { add(it) }
+                                                log.pulseBpm?.let { add("$it bpm") }
+                                            }.joinToString(" · ")
+                                            Text(
+                                                text = parts,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = listOf(log.date, log.notes).filter { it.isNotBlank() }.joinToString(" · "),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.deleteHealthLog(log.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.DeleteOutline,
+                                                contentDescription = "Supprimer",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Google Health period summary card
         state.healthSummary?.let { health ->
             item {
@@ -491,6 +656,18 @@ fun StatsScreen(
                 }
             }
         }
+    }
+
+    if (showHealthLogSheet) {
+        val latestWeight = state.healthLogs.firstOrNull { it.weightKg != null }?.weightKg
+        val latestBp = state.healthLogs.firstOrNull { it.hasBloodPressure }
+        HealthLogModalSheet(
+            initialWeightKg = latestWeight,
+            initialSystolic = latestBp?.systolicMmHg,
+            initialDiastolic = latestBp?.diastolicMmHg,
+            onDismiss = { showHealthLogSheet = false },
+            onSave = viewModel::logHealthMeasure
+        )
     }
 }
 

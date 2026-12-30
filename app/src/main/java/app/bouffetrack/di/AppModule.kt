@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.bouffetrack.data.local.BouffetrackDatabase
 import app.bouffetrack.data.local.dao.CoachMessageDao
 import app.bouffetrack.data.local.dao.FoodItemDao
+import app.bouffetrack.data.local.dao.HealthLogDao
 import app.bouffetrack.data.local.dao.MealEntryDao
 import app.bouffetrack.data.local.dao.SavedMealDao
 import app.bouffetrack.data.remote.GeminiMealPhotoAnalyzer
@@ -115,6 +116,28 @@ object AppModule {
         }
     }
 
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `health_logs` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `date` TEXT NOT NULL,
+                    `timestampMillis` INTEGER NOT NULL,
+                    `weightKg` REAL,
+                    `systolicMmHg` INTEGER,
+                    `diastolicMmHg` INTEGER,
+                    `pulseBpm` INTEGER,
+                    `notes` TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_health_logs_date` ON `health_logs` (`date`)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): BouffetrackDatabase =
@@ -122,7 +145,7 @@ object AppModule {
             context,
             BouffetrackDatabase::class.java,
             "bouffetrack.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
 
     @Provides
     fun provideFoodItemDao(db: BouffetrackDatabase): FoodItemDao = db.foodItemDao()
@@ -135,6 +158,9 @@ object AppModule {
 
     @Provides
     fun provideCoachMessageDao(db: BouffetrackDatabase): CoachMessageDao = db.coachMessageDao()
+
+    @Provides
+    fun provideHealthLogDao(db: BouffetrackDatabase): HealthLogDao = db.healthLogDao()
 }
 
 @Module

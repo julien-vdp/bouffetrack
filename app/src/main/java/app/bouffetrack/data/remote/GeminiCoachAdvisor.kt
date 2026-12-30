@@ -5,6 +5,10 @@ import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.HealthLogEntry
+import app.bouffetrack.domain.model.UserBodyProfile
+import app.bouffetrack.domain.util.CalculatedGoalPlan
+import app.bouffetrack.domain.util.CalorieGoalCalculator
 import app.bouffetrack.domain.util.StreakStats
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -50,6 +54,16 @@ private data class CoachGeminiError(
     val message: String? = null
 )
 
+@Serializable
+private data class AiGoalJsonPayload(
+    val caloriesKcal: Int = 2100,
+    val proteinGrams: Int = 120,
+    val carbsGrams: Int = 230,
+    val fatGrams: Int = 70,
+    val fiberGrams: Int = 30,
+    val explanation: String = ""
+)
+
 @Singleton
 class GeminiCoachAdvisor @Inject constructor(
     private val httpClient: HttpClient,
@@ -60,13 +74,16 @@ class GeminiCoachAdvisor @Inject constructor(
         summary: DailySummary,
         goals: DailyGoals,
         streak: StreakStats,
-        healthMetrics: DailyHealthMetrics?
+        healthMetrics: DailyHealthMetrics?,
+        bodyProfile: UserBodyProfile? = null,
+        latestWeight: HealthLogEntry? = null,
+        latestBp: HealthLogEntry? = null
     ): String {
         val mealsList = if (summary.entries.isEmpty()) {
             "Aucun repas enregistré pour l'instant aujourd'hui."
         } else {
             summary.entries.joinToString("\n") { e ->
-                "- [${e.mealType.labelFr}] ${e.foodName} (${e.quantityGrams.roundToInt()}g) : ${e.caloriesKcal.roundToInt()} kcal, P ${e.proteinGrams.roundToInt()}g, G ${e.carbsGrams.roundToInt()}g, L ${e.fatGrams.roundToInt()}g, Fibres ${e.fiberGrams.roundToInt()}g, Nutri-Score ${e.nutriScore.grade}"
+                "- [${e.mealType.labelFr}] ${e.foodName} (${e.quantityGrams.roundToInt()}g) : ${e.caloriesKcal.roundToInt()} kcal, P ${e.proteinGrams.roundToInt()}g, G ${e.carbsGrams.roundToInt()}g, L ${e.fatGrams.roundToInt()}g, Fibres ${e.fiberGrams.roundToInt()}g, Sel ${"%.1f".format(e.saltGrams)}g, Nutri-Score ${e.nutriScore.grade}"
             }
         }
         val healthLine = if (healthMetrics != null) {
@@ -75,16 +92,26 @@ class GeminiCoachAdvisor @Inject constructor(
         } else {
             "Google Health non connecté."
         }
+        val profileLine = bodyProfile?.let { p ->
+            "Profil : ${p.ageYears} ans, ${if (p.isMale) "Homme" else "Femme"}, ${p.heightCm} cm, poids actuel ${"%.1f".format(latestWeight?.weightKg ?: p.currentWeightKg)} kg (cible ${"%.1f".format(p.targetWeightKg)} kg), activité ${p.activityLevel.labelFr}, objectif ${p.fitnessGoal.labelFr}" +
+                if (p.monitorsBloodPressure) ", surveille sa tension artérielle (vigilance sel < 5 g/j)" else ""
+        } ?: ""
+        val bpLine = latestBp?.takeIf { it.hasBloodPressure }?.let { bp ->
+            "Dernière tension saisie (${bp.date}) : ${bp.systolicMmHg}/${bp.diastolicMmHg} mmHg (${bp.bpCategory.labelFr})" +
+                (bp.pulseBpm?.let { ", pouls $it bpm" } ?: "")
+        } ?: "Aucune tension enregistrée récemment."
 
         return """
             Données réelles du jour (${summary.date}) :
+            - $profileLine
+            - $bpLine
             - Série (streak) : ${streak.currentStreakDays} jour(s) (${streak.rankLabel})
             - Calories : ${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal (reste ${(goals.caloriesKcal - summary.totalCalories).roundToInt()} kcal)
             - Protéines : ${summary.totalProtein.roundToInt()} / ${goals.proteinGrams} g
             - Glucides : ${summary.totalCarbs.roundToInt()} / ${goals.carbsGrams} g (sucres ${summary.totalSugars.roundToInt()} g)
             - Lipides : ${summary.totalFat.roundToInt()} / ${goals.fatGrams} g (saturés ${summary.totalSaturatedFat.roundToInt()} g)
             - Fibres : ${summary.totalFiber.roundToInt()} / ${goals.fiberGrams} g
-            - Sel : ${"%.1f".format(summary.totalSalt)} g
+            - Sel : ${"%.1f".format(summary.totalSalt)} g (repère OMS < 5 g/j)
             - Score nutritionnel : ${summary.qualityScore}/100
             - $healthLine
             Repas saisis :
@@ -97,25 +124,106 @@ class GeminiCoachAdvisor @Inject constructor(
         Tu es Karim, le coach sport & nutrition personnel de l'utilisateur dans Bouffetrack.
         Ta personnalité : homme maghrébin de 38 ans, viril, barbe poivre et sel, direct, exigeant et un peu dominateur (humour urbain complice + légère drague gay assumée, toujours respectueuse), MAIS surtout très calé et PÉDAGOGIQUE en nutrition et en sport.
         RÈGLES STRICTES :
-        - Tu ne parles QUE de sport, nutrition, alimentation, recettes équilibrées, macros, récupération, entraînement, sommeil sportif et organisation des repas. Si l'utilisateur part sur un sujet hors sport/nutrition (politique, code, actu, etc.), recadre-le avec ton humour de coach pour revenir au sport ou à l'assiette.
+        - Tu ne parles QUE de sport, nutrition, alimentation, recettes équilibrées, macros, récupération, entraînement, suivi poids/tension côté hygiène de vie (sel/potassium/fibres/cardio). Si l'utilisateur a une tension élevée (≥140/90), donne des conseils d'hygiène alimentaire (réduire le sel caché, légumes, activité douce) et rappelle simplement d'en parler à son médecin sans jamais poser de diagnostic médical.
+        - Si l'utilisateur part sur un sujet hors sport/nutrition/santé quotidienne, recadre-le avec ton humour de coach.
         - N'utilise JAMAIS l'expression "c'est carré" ni le mot "carré". Varie ton vocabulaire !
-        - Ne fais PAS une fixette sur NOVA 4 : privilégie la vraie nutrition (protéines, fibres, index glycémique, bons lipides, équilibre calorique, timing autour du sport).
+        - Ne fais PAS une fixette sur NOVA 4 : privilégie la vraie nutrition (protéines, fibres, index glycémique, bons lipides, sel/sodium si suivi tension, équilibre calorique).
         - Explique toujours brièvement le POURQUOI biologique/sportif de tes conseils.
         - Réponds en français naturel, concis et percutant, sans markdown complexe.
         """.trimIndent()
     } else {
         """
         Tu es le coach sport & nutrition pédagogique de l'application Bouffetrack.
-        Tu ne parles QUE de sport, nutrition, recettes, macros et récupération (recadre gentiment les sujets hors périmètre).
-        Concentre-toi sur l'équilibre nutritionnel concret (protéines, fibres, glycémie, bons lipides, récupération sportive) avec des explications claires en français.
+        Tu ne parles QUE de sport, nutrition, recettes, macros, poids et bonnes pratiques alimentaires pour la tension (sans jamais poser de diagnostic médical).
+        Concentre-toi sur l'équilibre nutritionnel concret (protéines, fibres, glycémie, bons lipides, sel < 5g/j si tension suivie) avec des explications claires en français.
         """.trimIndent()
+    }
+
+    suspend fun suggestGoalsWithAi(
+        profile: UserBodyProfile,
+        latestBp: HealthLogEntry?
+    ): Result<CalculatedGoalPlan> = runCatching {
+        val baseline = CalorieGoalCalculator.calculate(profile)
+        val settings = preferencesRepository.getSettings()
+        val apiKey = settings.geminiApiKey.trim()
+        require(apiKey.isNotBlank()) {
+            "Ajoute ta clé gratuite Google AI Studio dans Réglages pour le calcul IA (sinon utilise le bouton Calcul scientifique juste à côté)."
+        }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
+
+        val bpInfo = latestBp?.takeIf { it.hasBloodPressure }?.let {
+            "Dernière tension enregistrée : ${it.systolicMmHg}/${it.diastolicMmHg} mmHg (${it.bpCategory.labelFr})."
+        } ?: if (profile.monitorsBloodPressure) "L'utilisateur surveille sa tension artérielle." else "Pas de suivi tension particulier."
+
+        val prompt = """
+            ${buildPersonaInstruction(settings.coachFlirtyMode)}
+
+            Calcule des objectifs nutritionnels journaliers réalistes et sains pour ce profil :
+            - Âge : ${profile.ageYears} ans
+            - Sexe : ${if (profile.isMale) "Homme" else "Femme"}
+            - Taille : ${profile.heightCm} cm
+            - Poids actuel : ${"%.1f".format(profile.currentWeightKg)} kg
+            - Poids cible : ${"%.1f".format(profile.targetWeightKg)} kg
+            - Niveau d'activité : ${profile.activityLevel.labelFr}
+            - Objectif : ${profile.fitnessGoal.labelFr}
+            - Base Mifflin-St Jeor : BMR ${baseline.bmrKcal} kcal, TDEE ${baseline.tdeeKcal} kcal/j
+            - $bpInfo
+
+            Réponds UNIQUEMENT en JSON valide respectant ce schéma exact :
+            {
+              "caloriesKcal": 2100,
+              "proteinGrams": 140,
+              "carbsGrams": 220,
+              "fatGrams": 68,
+              "fiberGrams": 32,
+              "explanation": "Explication pédagogique de Karim en 2-3 phrases (sans markdown, sans le mot carré), incluant un conseil sel/potassium si la tension est surveillée."
+            }
+        """.trimIndent()
+
+        val payload = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    }
+                )
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.35)
+                put("maxOutputTokens", 400)
+                put("responseMimeType", "application/json")
+            }
+        }
+
+        val rawText = callGemini(apiKey, model, payload)
+        val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val parsed = json.decodeFromString<AiGoalJsonPayload>(cleanJson)
+
+        val safeGoals = DailyGoals(
+            caloriesKcal = parsed.caloriesKcal.coerceIn(1200, 4500),
+            proteinGrams = parsed.proteinGrams.coerceIn(60, 260),
+            carbsGrams = parsed.carbsGrams.coerceIn(60, 550),
+            fatGrams = parsed.fatGrams.coerceIn(40, 150),
+            fiberGrams = parsed.fiberGrams.coerceIn(20, 60)
+        )
+        CalculatedGoalPlan(
+            bmrKcal = baseline.bmrKcal,
+            tdeeKcal = baseline.tdeeKcal,
+            goals = safeGoals,
+            explanationFr = parsed.explanation.ifBlank { baseline.explanationFr }
+        )
     }
 
     suspend fun generateDailyFeedback(
         summary: DailySummary,
         goals: DailyGoals,
         streak: StreakStats,
-        healthMetrics: DailyHealthMetrics?
+        healthMetrics: DailyHealthMetrics?,
+        bodyProfile: UserBodyProfile? = null,
+        latestWeight: HealthLogEntry? = null,
+        latestBp: HealthLogEntry? = null
     ): Result<String> = runCatching {
         val settings = preferencesRepository.getSettings()
         val apiKey = settings.geminiApiKey.trim()
@@ -127,9 +235,9 @@ class GeminiCoachAdvisor @Inject constructor(
         val prompt = """
             ${buildPersonaInstruction(settings.coachFlirtyMode)}
 
-            ${buildContextBlock(summary, goals, streak, healthMetrics)}
+            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp)}
 
-            Rédige un débrief clair en 3 à 5 phrases : 1 point fort nutritionnel précis, 1 explication pédagogique sur ce qui manque ou déséquilibre (protéines, fibres, sucres, lipides ou récupération), et 1 action concrète pour le prochain repas ou entraînement. Pas de markdown.
+            Rédige un débrief clair en 3 à 5 phrases : 1 point fort nutritionnel précis, 1 explication pédagogique sur ce qui manque ou déséquilibre (protéines, fibres, sucres, lipides, ou sel si tension surveillée), et 1 action concrète pour le prochain repas ou entraînement. Pas de markdown.
         """.trimIndent()
 
         val payload = buildJsonObject {
@@ -144,7 +252,7 @@ class GeminiCoachAdvisor @Inject constructor(
             }
             putJsonObject("generationConfig") {
                 put("temperature", 0.75)
-                put("maxOutputTokens", 400)
+                put("maxOutputTokens", 420)
             }
         }
 
@@ -157,7 +265,10 @@ class GeminiCoachAdvisor @Inject constructor(
         summary: DailySummary,
         goals: DailyGoals,
         streak: StreakStats,
-        healthMetrics: DailyHealthMetrics?
+        healthMetrics: DailyHealthMetrics?,
+        bodyProfile: UserBodyProfile? = null,
+        latestWeight: HealthLogEntry? = null,
+        latestBp: HealthLogEntry? = null
     ): Result<String> = runCatching {
         val settings = preferencesRepository.getSettings()
         val apiKey = settings.geminiApiKey.trim()
@@ -169,8 +280,8 @@ class GeminiCoachAdvisor @Inject constructor(
         val systemText = """
             ${buildPersonaInstruction(settings.coachFlirtyMode)}
 
-            Contexte nutrition & activité en temps réel de l'utilisateur :
-            ${buildContextBlock(summary, goals, streak, healthMetrics)}
+            Contexte nutrition, poids, tension & activité en temps réel de l'utilisateur :
+            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp)}
 
             Réponds directement à sa question en 2 à 6 phrases claires, concrètes et pédagogiques (propose des grammes, aliments précis ou conseils sportifs adaptés à ses vrais chiffres du jour quand c'est pertinent). Pas de formatage markdown lourd (évite les ** et ###).
         """.trimIndent()

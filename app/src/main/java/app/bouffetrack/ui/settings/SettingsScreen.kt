@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LightMode
@@ -60,8 +62,11 @@ import app.bouffetrack.BuildConfig
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.update.ApkDownloadState
+import app.bouffetrack.domain.model.ActivityLevel
 import app.bouffetrack.domain.model.DailyGoals
+import app.bouffetrack.domain.model.FitnessGoal
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.model.UserBodyProfile
 import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
@@ -80,12 +85,38 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val feedback by viewModel.savedFeedback.collectAsStateWithLifecycle()
+    val goalCalcLoading by viewModel.goalCalcLoading.collectAsStateWithLifecycle()
+    val goalCalcExplanation by viewModel.goalCalcExplanation.collectAsStateWithLifecycle()
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
     ) {
         viewModel.refreshHealthConnectStatus()
     }
+
+    var ageText by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.ageYears.toString()) }
+    var isMale by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.isMale) }
+    var heightText by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.heightCm.toString()) }
+    var currentWeightText by remember(settings.bodyProfile) {
+        mutableStateOf("%.1f".format(java.util.Locale.US, settings.bodyProfile.currentWeightKg))
+    }
+    var targetWeightText by remember(settings.bodyProfile) {
+        mutableStateOf("%.1f".format(java.util.Locale.US, settings.bodyProfile.targetWeightKg))
+    }
+    var activityLevel by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.activityLevel) }
+    var fitnessGoal by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.fitnessGoal) }
+    var monitorsBp by remember(settings.bodyProfile) { mutableStateOf(settings.bodyProfile.monitorsBloodPressure) }
+
+    fun currentEditedProfile(): UserBodyProfile = UserBodyProfile(
+        ageYears = ageText.toIntOrNull() ?: settings.bodyProfile.ageYears,
+        isMale = isMale,
+        heightCm = heightText.toIntOrNull() ?: settings.bodyProfile.heightCm,
+        currentWeightKg = currentWeightText.replace(",", ".").toDoubleOrNull() ?: settings.bodyProfile.currentWeightKg,
+        targetWeightKg = targetWeightText.replace(",", ".").toDoubleOrNull() ?: settings.bodyProfile.targetWeightKg,
+        activityLevel = activityLevel,
+        fitnessGoal = fitnessGoal,
+        monitorsBloodPressure = monitorsBp
+    )
 
     var calories by remember(settings.goals) { mutableStateOf(settings.goals.caloriesKcal.toString()) }
     var protein by remember(settings.goals) { mutableStateOf(settings.goals.proteinGrams.toString()) }
@@ -331,6 +362,197 @@ fun SettingsScreen(
                             text = "Health Connect n'est pas supporté sur cette version d'Android.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+
+        // Body Profile & AI Calorie Calculator
+        item {
+            SettingsBlockCard(title = "Mon Profil & Calculateur de calories") {
+                Text(
+                    text = "Renseigne ta morpho et ton objectif : l'appli (ou Coach Karim en IA) calcule automatiquement tes calories, protéines et macros.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = isMale,
+                        onClick = { isMale = true },
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("Homme", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !isMale,
+                        onClick = { isMale = false },
+                        shape = RoundedCornerShape(100.dp),
+                        label = { Text("Femme", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = ageText,
+                        onValueChange = { ageText = it },
+                        label = { Text("Âge") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = heightText,
+                        onValueChange = { heightText = it },
+                        label = { Text("Taille (cm)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = currentWeightText,
+                        onValueChange = { currentWeightText = it },
+                        label = { Text("Poids actuel (kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = targetWeightText,
+                        onValueChange = { targetWeightText = it },
+                        label = { Text("Poids cible (kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Text(
+                    text = "Niveau d'activité",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ActivityLevel.entries.forEach { level ->
+                        FilterChip(
+                            selected = activityLevel == level,
+                            onClick = { activityLevel = level },
+                            shape = RoundedCornerShape(100.dp),
+                            label = { Text(level.labelFr, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Objectif principal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FitnessGoal.entries.forEach { g ->
+                        FilterChip(
+                            selected = fitnessGoal == g,
+                            onClick = { fitnessGoal = g },
+                            shape = RoundedCornerShape(100.dp),
+                            label = { Text(g.labelFr, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Suivi tension artérielle",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Karim adapte ses conseils (sel < 5 g/j, fibres & potassium).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = monitorsBp,
+                            onCheckedChange = { monitorsBp = it }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.calculateGoalsScientifically(currentEditedProfile()) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(100.dp)
+                    ) {
+                        Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Calcul auto", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = { viewModel.calculateGoalsWithAi(currentEditedProfile()) },
+                        enabled = !goalCalcLoading,
+                        modifier = Modifier.weight(1.1f),
+                        shape = RoundedCornerShape(100.dp)
+                    ) {
+                        if (goalCalcLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Calcul IA...")
+                        } else {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Calculer via IA", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                goalCalcExplanation?.let { explanation ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }

@@ -16,6 +16,7 @@ import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.SavedMeal
@@ -58,6 +59,8 @@ data class TodayUiState(
     val healthStatus: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
     val healthConnected: Boolean = false,
     val healthMetrics: DailyHealthMetrics? = null,
+    val latestWeightLog: HealthLogEntry? = null,
+    val latestBpLog: HealthLogEntry? = null,
     val coach: CoachUiState = CoachUiState(),
     val rewards: CoachRewardsState = CoachRewardsState(),
     val availableUpdate: GitHubReleaseInfo? = null,
@@ -135,9 +138,11 @@ class TodayViewModel @Inject constructor(
     private val healthDataFlow = combine(
         healthStatusFlow,
         healthConnectedFlow,
-        healthMetricsFlow
-    ) { status, connected, metrics ->
-        Triple(status, connected, metrics)
+        healthMetricsFlow,
+        repository.observeLatestWeightLog(),
+        repository.observeLatestBloodPressureLog()
+    ) { status, connected, metrics, latestWeight, latestBp ->
+        HealthBundle(status, connected, metrics, latestWeight, latestBp)
     }
 
     private val coachAiFlow = combine(
@@ -165,7 +170,7 @@ class TodayViewModel @Inject constructor(
             summary = main.summary,
             goals = main.goals,
             streak = main.streak,
-            healthMetrics = health.third,
+            healthMetrics = health.metrics,
             savedMealsCount = main.totalSavedMealsCount,
             aiPhotoDishesCount = main.aiPhotoDishesCount,
             persistedUnlockedKeys = main.unlockedScenes
@@ -186,9 +191,11 @@ class TodayViewModel @Inject constructor(
             goals = main.goals,
             recentDishes = main.recentDishes,
             savedMeals = main.savedMeals,
-            healthStatus = health.first,
-            healthConnected = health.second,
-            healthMetrics = health.third,
+            healthStatus = health.status,
+            healthConnected = health.connected,
+            healthMetrics = health.metrics,
+            latestWeightLog = health.latestWeight,
+            latestBpLog = health.latestBp,
             coach = CoachUiState(
                 streak = main.streak,
                 mood = tip.mood,
@@ -252,7 +259,9 @@ class TodayViewModel @Inject constructor(
                 summary = snapshot.summary,
                 goals = snapshot.goals,
                 streak = snapshot.coach.streak,
-                healthMetrics = snapshot.healthMetrics
+                healthMetrics = snapshot.healthMetrics,
+                latestWeight = snapshot.latestWeightLog,
+                latestBp = snapshot.latestBpLog
             ).onSuccess { msg ->
                 coachAiFeedbackFlow.value = msg
             }.onFailure { err ->
@@ -360,9 +369,39 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    fun logHealthMeasures(
+        weightKg: Double?,
+        systolic: Int?,
+        diastolic: Int?,
+        pulse: Int?,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            repository.addHealthLog(
+                HealthLogEntry(
+                    date = selectedDateFlow.value.toString(),
+                    weightKg = weightKg,
+                    systolicMmHg = systolic,
+                    diastolicMmHg = diastolic,
+                    pulseBpm = pulse,
+                    notes = notes
+                )
+            )
+            actionFeedbackFlow.value = "Mesure poids / tension enregistrée ✓"
+        }
+    }
+
     fun clearActionFeedback() {
         actionFeedbackFlow.value = null
     }
+
+    private data class HealthBundle(
+        val status: HealthConnectStatus,
+        val connected: Boolean,
+        val metrics: DailyHealthMetrics?,
+        val latestWeight: HealthLogEntry?,
+        val latestBp: HealthLogEntry?
+    )
 
     private data class HistoryBundle(
         val recentDishes: List<DishHistoryItem>,

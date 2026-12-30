@@ -7,8 +7,7 @@ import kotlin.math.roundToInt
 
 /**
  * Gamified Coach Karim unlockable scenes & challenges.
- * Base coach scenes are always available; special/athletic/sexy scenes unlock when the user hits real goals.
- * Ready to scale as new Karim photos are added (GYM_SHIRTLESS, KITCHEN_APRON, RECOVERY_NIGHT, ...).
+ * Base coach scenes are always available; all 6 special athletic/lifestyle scenes unlock on real progress!
  */
 enum class CoachRewardId(
     val storageKey: String,
@@ -34,29 +33,37 @@ enum class CoachRewardId(
         teaserTauntFr = "Bouge-toi (6 000 pas) ou claque un score nutrition ≥ 80 et je reviens du terrain en sueur.",
         hasArtworkReady = true
     ),
+    RUNNING_SWEAT(
+        storageKey = "RUNNING_SWEAT",
+        titleFr = "Retour de footing (t-shirt lancé)",
+        badgeFr = "Footing · Bonus",
+        challengeShortFr = "≥ 8 000 pas ou ≥ 300 kcal actives (Google Health)",
+        teaserTauntFr = "Envoie un bon footing (8 000 pas ou 300 kcal actives) et je balance mon t-shirt sur la caméra.",
+        hasArtworkReady = true
+    ),
     GYM_SHIRTLESS(
         storageKey = "GYM_SHIRTLESS",
         titleFr = "Torse nu à la salle",
-        badgeFr = "Salle · Prochain drop",
+        badgeFr = "Salle · Bonus",
         challengeShortFr = "Série de 5 jours d'affilée (streak 🔥 5j)",
-        teaserTauntFr = "5 jours de régularité non-stop : le défi est déjà prêt pour la prochaine photo muscu.",
-        hasArtworkReady = false
+        teaserTauntFr = "5 jours de régularité non-stop et je te retrouve torse nu devant les haltères.",
+        hasArtworkReady = true
     ),
     KITCHEN_APRON(
         storageKey = "KITCHEN_APRON",
         titleFr = "Chef en tablier (cuisine)",
-        badgeFr = "Cuisine · Prochain drop",
+        badgeFr = "Cuisine · Bonus",
         challengeShortFr = "3 plats Photo IA ou 2 repas enregistrés",
-        teaserTauntFr = "Prends 3 plats en Photo IA ou sauvegarde 2 repas types pour débloquer Karim en tablier.",
-        hasArtworkReady = false
+        teaserTauntFr = "Prends 3 plats en Photo IA ou sauvegarde 2 repas types pour me voir cuisiner en tablier.",
+        hasArtworkReady = true
     ),
     RECOVERY_NIGHT(
         storageKey = "RECOVERY_NIGHT",
         titleFr = "Détente post-training",
-        badgeFr = "Récup · Prochain drop",
+        badgeFr = "Récup · Bonus",
         challengeShortFr = "Fibres ≥ 25 g et Score Nutrition ≥ 85/100",
-        teaserTauntFr = "Fibres au top (25 g+) + score 85/100 : le niveau élite nutrition.",
-        hasArtworkReady = false
+        teaserTauntFr = "Fibres au top (25 g+) + score 85/100 : soirée chill bien méritée.",
+        hasArtworkReady = true
     )
 }
 
@@ -123,6 +130,18 @@ object CoachUnlockSystem {
                         else -> "Score nutrition : ${if (hasEntries) summary.qualityScore else 0} / 80"
                     }
                     Triple(met, maxOf(stepsRatio, burnRatio, scoreRatio), text)
+                }
+
+                CoachRewardId.RUNNING_SWEAT -> {
+                    val stepsRatio = (steps / 8000f).coerceIn(0f, 1f)
+                    val burnRatio = (activeBurned / 300.0).toFloat().coerceIn(0f, 1f)
+                    val met = steps >= 8000L || activeBurned >= 300.0
+                    val text = if (burnRatio > stepsRatio) {
+                        "Actives : ${activeBurned.roundToInt()} / 300 kcal"
+                    } else {
+                        "Footing / marche : $steps / 8 000 pas"
+                    }
+                    Triple(met, maxOf(stepsRatio, burnRatio), text)
                 }
 
                 CoachRewardId.GYM_SHIRTLESS -> {

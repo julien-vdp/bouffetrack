@@ -12,6 +12,7 @@ import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.domain.util.CoachUnlockSystem
@@ -33,6 +34,8 @@ data class CoachChatUiState(
     val goals: DailyGoals = DailyGoals(),
     val streak: StreakStats = StreakStats(),
     val healthMetrics: DailyHealthMetrics? = null,
+    val latestWeightLog: HealthLogEntry? = null,
+    val latestBpLog: HealthLogEntry? = null,
     val mood: CoachMood = CoachMood.DEFAULT,
     val focusBadge: String = "Équilibre",
     val dailyTip: String = "",
@@ -65,9 +68,11 @@ class CoachChatViewModel @Inject constructor(
     private val extrasFlow = combine(
         repository.observeSavedMeals(),
         repository.observeDishHistory(),
-        healthMetricsFlow
-    ) { saved, history, health ->
-        Triple(saved.size, history.count { it.source == FoodSource.AI_PHOTO }, health)
+        healthMetricsFlow,
+        repository.observeLatestWeightLog(),
+        repository.observeLatestBloodPressureLog()
+    ) { saved, history, health, latestWeight, latestBp ->
+        ExtrasBundle(saved.size, history.count { it.source == FoodSource.AI_PHOTO }, health, latestWeight, latestBp)
     }
 
     private val contextFlow = combine(
@@ -86,16 +91,18 @@ class CoachChatViewModel @Inject constructor(
             summary = summary,
             goals = settings.goals,
             streak = streak,
-            healthMetrics = extras.third,
-            savedMealsCount = extras.first,
-            aiPhotoDishesCount = extras.second,
+            healthMetrics = extras.health,
+            savedMealsCount = extras.savedMealsCount,
+            aiPhotoDishesCount = extras.aiPhotoDishesCount,
             persistedUnlockedKeys = settings.unlockedCoachScenes
         )
         ContextSnapshot(
             summary = summary,
             goals = settings.goals,
             streak = streak,
-            health = extras.third,
+            health = extras.health,
+            latestWeight = extras.latestWeight,
+            latestBp = extras.latestBp,
             mood = tip.mood,
             focusBadge = tip.badge,
             dailyTip = tip.message,
@@ -116,6 +123,8 @@ class CoachChatViewModel @Inject constructor(
             goals = ctx.goals,
             streak = ctx.streak,
             healthMetrics = ctx.health,
+            latestWeightLog = ctx.latestWeight,
+            latestBpLog = ctx.latestBp,
             mood = ctx.mood,
             focusBadge = ctx.focusBadge,
             dailyTip = ctx.dailyTip,
@@ -160,7 +169,9 @@ class CoachChatViewModel @Inject constructor(
                 summary = snapshot.summary,
                 goals = snapshot.goals,
                 streak = snapshot.streak,
-                healthMetrics = snapshot.healthMetrics
+                healthMetrics = snapshot.healthMetrics,
+                latestWeight = snapshot.latestWeightLog,
+                latestBp = snapshot.latestBpLog
             ).onSuccess { reply ->
                 repository.saveCoachMessage(isFromUser = false, content = reply)
             }.onFailure { err ->
@@ -182,11 +193,21 @@ class CoachChatViewModel @Inject constructor(
         }
     }
 
+    private data class ExtrasBundle(
+        val savedMealsCount: Int,
+        val aiPhotoDishesCount: Int,
+        val health: DailyHealthMetrics?,
+        val latestWeight: HealthLogEntry?,
+        val latestBp: HealthLogEntry?
+    )
+
     private data class ContextSnapshot(
         val summary: DailySummary,
         val goals: DailyGoals,
         val streak: StreakStats,
         val health: DailyHealthMetrics?,
+        val latestWeight: HealthLogEntry?,
+        val latestBp: HealthLogEntry?,
         val mood: CoachMood,
         val focusBadge: String,
         val dailyTip: String,

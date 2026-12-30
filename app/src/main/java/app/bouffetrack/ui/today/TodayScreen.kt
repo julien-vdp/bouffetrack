@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
@@ -82,6 +84,7 @@ import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.GitHubReleaseInfo
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.util.CoachMood
@@ -92,9 +95,11 @@ import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachTrophyGallerySheet
+import app.bouffetrack.ui.components.HealthLogModalSheet
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
+import app.bouffetrack.ui.components.bpCategoryColor
 import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.CoralFlame
 import app.bouffetrack.ui.theme.ElectricCyan
@@ -126,6 +131,7 @@ fun TodayScreen(
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
     var saveTemplateMeal by remember { mutableStateOf<MealType?>(null) }
     var showTrophyGallery by remember { mutableStateOf(false) }
+    var showHealthLogSheet by remember { mutableStateOf(false) }
     var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
 
     LaunchedEffect(state.actionFeedback) {
@@ -161,8 +167,12 @@ fun TodayScreen(
         val steps = state.healthMetrics?.steps ?: 0L
         val showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER)
         val footballUnlocked = state.rewards.isUnlocked(CoachRewardId.FOOTBALL)
+        val runningUnlocked = state.rewards.isUnlocked(CoachRewardId.RUNNING_SWEAT)
+        val gymUnlocked = state.rewards.isUnlocked(CoachRewardId.GYM_SHIRTLESS)
         when {
+            runningUnlocked && (activeBurned >= 300.0 || steps >= 8000L) -> CoachScene.RUNNING
             footballUnlocked && (activeBurned >= 250.0 || steps >= 6000L || state.summary.qualityScore >= 80) -> CoachScene.FOOTBALL
+            gymUnlocked && state.coach.streak.currentStreakDays >= 5 -> CoachScene.GYM
             showerUnlocked && (hour in 5..11 || state.summary.totalProtein >= state.goals.proteinGrams * 0.85) -> CoachScene.SHOWER
             state.coach.mood == CoachMood.STRICT -> CoachScene.STRICT
             state.coach.mood == CoachMood.FIRE -> CoachScene.FIRE
@@ -507,6 +517,16 @@ fun TodayScreen(
             }
         }
 
+        // 4b. Daily Weight & Blood Pressure Quick Strip
+        item {
+            WeightAndBloodPressureStrip(
+                latestWeight = state.latestWeightLog,
+                latestBp = state.latestBpLog,
+                healthConnectWeight = state.healthMetrics?.latestWeightKg,
+                onLogClick = { showHealthLogSheet = true }
+            )
+        }
+
         // 5. Full-Bleed Cinematic Coach Karim Card (Tap to open Full-Screen Advice & Chat!)
         item {
             CoachKarimCinematicSection(
@@ -639,6 +659,107 @@ fun TodayScreen(
             onDismiss = { showTrophyGallery = false },
             onSelectUnlockedScene = { chosen -> pinnedScene = chosen }
         )
+    }
+
+    if (showHealthLogSheet) {
+        HealthLogModalSheet(
+            initialWeightKg = state.latestWeightLog?.weightKg ?: state.healthMetrics?.latestWeightKg,
+            initialSystolic = state.latestBpLog?.systolicMmHg,
+            initialDiastolic = state.latestBpLog?.diastolicMmHg,
+            onDismiss = { showHealthLogSheet = false },
+            onSave = viewModel::logHealthMeasures
+        )
+    }
+}
+
+@Composable
+private fun WeightAndBloodPressureStrip(
+    latestWeight: HealthLogEntry?,
+    latestBp: HealthLogEntry?,
+    healthConnectWeight: Double?,
+    onLogClick: () -> Unit
+) {
+    val weightKg = latestWeight?.weightKg ?: healthConnectWeight
+    Surface(
+        onClick = onLogClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.MonitorWeight,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column {
+                    Text(
+                        text = "Poids",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = weightKg?.let { "%.1f kg".format(Locale.FRANCE, it) } ?: "Saisir",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.weight(1.25f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val bpColor = latestBp?.let { bpCategoryColor(it.bpCategory) } ?: CoralFlame
+                Icon(
+                    Icons.Default.MonitorHeart,
+                    contentDescription = null,
+                    tint = bpColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column {
+                    Text(
+                        text = latestBp?.let { "Tension · ${it.bpCategory.labelFr}" } ?: "Tension",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (latestBp != null) bpColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = latestBp?.formattedBp ?: "Saisir",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = "+ Mesure",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
     }
 }
 
