@@ -64,6 +64,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.util.StreakCalculator
+import app.bouffetrack.ui.components.CoachSpeechStrip
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -233,6 +235,14 @@ fun BarcodeScannerScreen(
                                 NutriScoreBadge(food.nutriScore)
                                 NovaBadge(food.novaGroup)
                             }
+                            val (karimMood, karimReaction) = remember(food) {
+                                StreakCalculator.barcodeReaction(food, flirtyPersona = true)
+                            }
+                            CoachSpeechStrip(
+                                mood = karimMood,
+                                title = "Verdict de Karim",
+                                message = karimReaction
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 MealType.entries.forEach { meal ->
                                     FilterChip(

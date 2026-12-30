@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import app.bouffetrack.R
 import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.util.CoachMood
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +76,12 @@ fun AddDishModalSheet(
                 text = "Ajouter un plat",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold
+            )
+
+            CoachSpeechStrip(
+                mood = CoachMood.STRICT,
+                title = "Karim te surveille",
+                message = "Allez, balance ce que t'as mangé. Photo, code-barres ou à la main — et on ment pas sur les grammes."
             )
 
             // Meal selector chips

@@ -30,7 +30,8 @@ data class StatsUiState(
     val selectedDays: Int = 7,
     val summaries: List<DailySummary> = emptyList(),
     val goals: DailyGoals = DailyGoals(),
-    val healthSummary: PeriodHealthSummary? = null
+    val healthSummary: PeriodHealthSummary? = null,
+    val coachFlirtyMode: Boolean = true
 ) {
     val activeDays: List<DailySummary>
         get() = summaries.filter { it.entries.isNotEmpty() }
@@ -86,7 +87,8 @@ class StatsViewModel @Inject constructor(
             selectedDays = days,
             summaries = summaries,
             goals = settings.goals,
-            healthSummary = health
+            healthSummary = health,
+            coachFlirtyMode = settings.coachFlirtyMode
         )
     }.stateIn(
         scope = viewModelScope,

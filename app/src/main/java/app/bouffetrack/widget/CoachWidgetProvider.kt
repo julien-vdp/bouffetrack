@@ -72,15 +72,24 @@ class CoachWidgetProvider : AppWidgetProvider() {
             loggedToday: Boolean
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_coach_1x1)
-            views.setImageViewResource(R.id.widget_avatar, R.drawable.img_coach_karim_widget)
             views.setTextViewText(R.id.widget_streak_badge, "🔥${streakDays}j")
 
-            if (loggedToday) {
-                views.setTextViewText(R.id.widget_status_pill, "Carré ✓")
-                views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_ok)
-            } else {
-                views.setTextViewText(R.id.widget_status_pill, "Miam ?")
-                views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_pending)
+            when {
+                loggedToday && streakDays >= 5 -> {
+                    views.setImageViewResource(R.id.widget_avatar, R.drawable.img_coach_karim_fire_widget)
+                    views.setTextViewText(R.id.widget_status_pill, "Machine 🔥")
+                    views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_ok)
+                }
+                loggedToday -> {
+                    views.setImageViewResource(R.id.widget_avatar, R.drawable.img_coach_karim_proud_widget)
+                    views.setTextViewText(R.id.widget_status_pill, "Carré ✓")
+                    views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_ok)
+                }
+                else -> {
+                    views.setImageViewResource(R.id.widget_avatar, R.drawable.img_coach_karim_strict_widget)
+                    views.setTextViewText(R.id.widget_status_pill, "Bouge !")
+                    views.setInt(R.id.widget_status_pill, "setBackgroundResource", R.drawable.widget_status_pending)
+                }
             }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {

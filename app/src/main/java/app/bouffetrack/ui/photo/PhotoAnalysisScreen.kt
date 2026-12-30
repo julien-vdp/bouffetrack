@@ -64,6 +64,9 @@ import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.model.NovaGroup
+import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.ui.components.CoachSpeechStrip
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
 import coil3.compose.AsyncImage
@@ -328,10 +331,12 @@ fun PhotoAnalysisScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             if (state.qualitySummary.isNotBlank()) {
-                                Text(
-                                    text = state.qualitySummary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                val hasUltra = state.items.any { it.novaGroup == NovaGroup.GROUP_4 }
+                                val mood = if (hasUltra) CoachMood.STRICT else CoachMood.PROUD
+                                CoachSpeechStrip(
+                                    mood = mood,
+                                    title = "Avis de Karim",
+                                    message = state.qualitySummary
                                 )
                             }
                             val totalKcal = state.items.sumOf { it.caloriesKcal }.roundToInt()

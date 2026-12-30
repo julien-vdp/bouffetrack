@@ -81,6 +81,7 @@ import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
+import app.bouffetrack.ui.components.coachDrawableForMood
 import app.bouffetrack.ui.theme.AmberWarm
 import app.bouffetrack.ui.theme.ForestDeep
 import app.bouffetrack.ui.theme.ForestMid
@@ -423,10 +424,10 @@ private fun CoachKarimCard(
             ) {
                 Box {
                     Image(
-                        painter = painterResource(id = R.drawable.img_coach_karim),
+                        painter = painterResource(id = coachDrawableForMood(coach.mood)),
                         contentDescription = coachTitle,
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(68.dp)
                             .clip(RoundedCornerShape(18.dp)),
                         contentScale = ContentScale.Crop
                     )

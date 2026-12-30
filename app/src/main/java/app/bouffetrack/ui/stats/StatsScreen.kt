@@ -48,6 +48,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.NutriScore
+import app.bouffetrack.domain.util.StreakCalculator
+import app.bouffetrack.ui.components.CoachSpeechStrip
 import app.bouffetrack.ui.components.NutriScoreBadge
 import app.bouffetrack.ui.theme.ForestDeep
 import app.bouffetrack.ui.theme.ForestMid
@@ -104,6 +106,21 @@ fun StatsScreen(
                     )
                 }
             }
+        }
+
+        // Karim's tough-love verdict on the selected period
+        item {
+            val (verdictMood, verdictText) = StreakCalculator.periodVerdict(
+                avgQuality = state.avgQualityScore,
+                avgUltraPct = state.avgUltraProcessedPercent,
+                activeDaysCount = state.activeDays.size,
+                flirtyPersona = state.coachFlirtyMode
+            )
+            CoachSpeechStrip(
+                mood = verdictMood,
+                title = if (state.coachFlirtyMode) "Le verdict de Karim (${state.selectedDays}j)" else "Bilan Coach (${state.selectedDays}j)",
+                message = verdictText
+            )
         }
 
         // Botanical Gradient Quality Hero Card

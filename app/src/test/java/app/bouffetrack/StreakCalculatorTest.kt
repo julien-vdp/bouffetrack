@@ -18,7 +18,7 @@ class StreakCalculatorTest {
         assertEquals(3, stats.currentStreakDays)
         assertTrue(stats.loggedToday)
         assertEquals(4, stats.totalLoggedDays)
-        assertEquals("BG régulier", stats.rankLabel)
+        assertEquals("BG discipliné", stats.rankLabel)
     }
 
     @Test

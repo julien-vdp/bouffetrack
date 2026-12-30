@@ -13,6 +13,7 @@ import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.domain.util.StreakStats
@@ -30,6 +31,7 @@ import javax.inject.Inject
 
 data class CoachUiState(
     val streak: StreakStats = StreakStats(),
+    val mood: CoachMood = CoachMood.DEFAULT,
     val flirtyMode: Boolean = true,
     val instantMessage: String = "",
     val aiFeedback: String? = null,
@@ -105,6 +107,11 @@ class TodayViewModel @Inject constructor(
         healthDataFlow,
         coachAiFlow
     ) { main, health, coachAi ->
+        val mood = StreakCalculator.determineDailyMood(
+            summary = main.summary,
+            goals = main.goals,
+            streak = main.streak
+        )
         val instant = StreakCalculator.instantCoachMessage(
             summary = main.summary,
             goals = main.goals,
@@ -121,6 +128,7 @@ class TodayViewModel @Inject constructor(
             healthMetrics = health.third,
             coach = CoachUiState(
                 streak = main.streak,
+                mood = mood,
                 flirtyMode = main.flirtyMode,
                 instantMessage = instant,
                 aiFeedback = coachAi.first,
