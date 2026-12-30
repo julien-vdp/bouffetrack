@@ -10,8 +10,11 @@ import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardsState
+import app.bouffetrack.domain.util.CoachUnlockSystem
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.domain.util.StreakStats
@@ -35,6 +38,7 @@ data class CoachChatUiState(
     val dailyTip: String = "",
     val flirtyMode: Boolean = true,
     val hasApiKey: Boolean = true,
+    val rewards: CoachRewardsState = CoachRewardsState(),
     val messages: List<CoachChatMessage> = emptyList(),
     val isSending: Boolean = false,
     val error: String? = null
@@ -58,28 +62,46 @@ class CoachChatViewModel @Inject constructor(
         refreshHealth()
     }
 
+    private val extrasFlow = combine(
+        repository.observeSavedMeals(),
+        repository.observeDishHistory(),
+        healthMetricsFlow
+    ) { saved, history, health ->
+        Triple(saved.size, history.count { it.source == FoodSource.AI_PHOTO }, health)
+    }
+
     private val contextFlow = combine(
         repository.observeDailySummary(todayStr),
         preferencesRepository.settingsFlow,
         repository.observeStreakStats(),
-        healthMetricsFlow
-    ) { summary, settings, streak, health ->
+        extrasFlow
+    ) { summary, settings, streak, extras ->
         val tip = StreakCalculator.buildDailyCoachTip(
             summary = summary,
             goals = settings.goals,
             streak = streak,
             flirtyPersona = settings.coachFlirtyMode
         )
+        val rewards = CoachUnlockSystem.evaluate(
+            summary = summary,
+            goals = settings.goals,
+            streak = streak,
+            healthMetrics = extras.third,
+            savedMealsCount = extras.first,
+            aiPhotoDishesCount = extras.second,
+            persistedUnlockedKeys = settings.unlockedCoachScenes
+        )
         ContextSnapshot(
             summary = summary,
             goals = settings.goals,
             streak = streak,
-            health = health,
+            health = extras.third,
             mood = tip.mood,
             focusBadge = tip.badge,
             dailyTip = tip.message,
             flirtyMode = settings.coachFlirtyMode,
-            hasApiKey = settings.geminiApiKey.isNotBlank()
+            hasApiKey = settings.geminiApiKey.isNotBlank(),
+            rewards = rewards
         )
     }
 
@@ -99,6 +121,7 @@ class CoachChatViewModel @Inject constructor(
             dailyTip = ctx.dailyTip,
             flirtyMode = ctx.flirtyMode,
             hasApiKey = ctx.hasApiKey,
+            rewards = ctx.rewards,
             messages = messages,
             isSending = sending,
             error = error
@@ -168,6 +191,7 @@ class CoachChatViewModel @Inject constructor(
         val focusBadge: String,
         val dailyTip: String,
         val flirtyMode: Boolean,
-        val hasApiKey: Boolean
+        val hasApiKey: Boolean,
+        val rewards: CoachRewardsState
     )
 }

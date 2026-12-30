@@ -62,6 +62,7 @@ import app.bouffetrack.data.local.AppThemeMode
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.theme.CoralFlame
@@ -114,14 +115,23 @@ fun SettingsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Cinematic Coach Karim "Zone Vestiaire" Header (Post-Shower)
+        // Cinematic Coach Karim "Zone Vestiaire" Header (Shower unlocked once earned!)
         item {
+            val showerUnlocked = CoachRewardId.SHOWER.storageKey in settings.unlockedCoachScenes
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CoachCinematicBanner(
-                    scene = CoachScene.SHOWER,
-                    eyebrow = "Zone Vestiaire · v${BuildConfig.VERSION_NAME}",
+                    scene = if (showerUnlocked) CoachScene.SHOWER else CoachScene.DEFAULT,
+                    eyebrow = if (showerUnlocked) {
+                        "Zone Vestiaire · v${BuildConfig.VERSION_NAME}"
+                    } else {
+                        "Réglages · v${BuildConfig.VERSION_NAME}"
+                    },
                     title = "Réglages & Coach",
-                    message = "Je sors de la douche. Profites-en pour calibrer ton thème, tes macros, Google Health et ta clé Gemini.",
+                    message = if (showerUnlocked) {
+                        "Je sors de la douche. Profites-en pour calibrer ton thème, tes macros, Google Health et ta clé Gemini."
+                    } else {
+                        "Calibre ton thème, tes objectifs et ta clé Gemini. Atteins tes protéines pour débloquer ma version vestiaire !"
+                    },
                     height = 162.dp,
                     accentColor = VoltLime
                 )

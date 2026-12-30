@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,9 +16,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,22 +47,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bouffetrack.R
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.domain.util.CoachRewardStatus
+import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.theme.CoralFlame
 import app.bouffetrack.ui.theme.MintSpark
+import app.bouffetrack.ui.theme.OnVoltLime
 import app.bouffetrack.ui.theme.SolarAmber
 import app.bouffetrack.ui.theme.VoltLime
 
 enum class CoachScene(
     @DrawableRes val drawableRes: Int,
     val labelFr: String,
-    val moodTag: String
+    val moodTag: String,
+    val rewardId: CoachRewardId? = null
 ) {
-    SHOWER(R.drawable.img_coach_karim_shower, "Sortie de douche", "Vestiaire"),
-    FOOTBALL(R.drawable.img_coach_karim_football, "Retour de foot", "Après-match"),
     DEFAULT(R.drawable.img_coach_karim, "Coach Karim", "En poste"),
     STRICT(R.drawable.img_coach_karim_strict, "Recadrage", "Mode strict"),
     PROUD(R.drawable.img_coach_karim_proud, "Fier de toi", "Validé"),
-    FIRE(R.drawable.img_coach_karim_fire, "En feu", "Série")
+    FIRE(R.drawable.img_coach_karim_fire, "En feu", "Série"),
+    SHOWER(R.drawable.img_coach_karim_shower, "Sortie de douche", "Bonus Vestiaire", CoachRewardId.SHOWER),
+    FOOTBALL(R.drawable.img_coach_karim_football, "Retour de foot", "Bonus Après-match", CoachRewardId.FOOTBALL);
+
+    companion object {
+        fun unlockedScenes(unlockedRewards: Set<CoachRewardId>): List<CoachScene> =
+            entries.filter { it.rewardId == null || it.rewardId in unlockedRewards }
+
+        fun forReward(rewardId: CoachRewardId): CoachScene? =
+            entries.firstOrNull { it.rewardId == rewardId }
+    }
 }
 
 @DrawableRes
@@ -101,7 +125,6 @@ fun CoachCinematicBanner(
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
-            // Directional editorial scrim (left heavy dark -> right clear so Karim pops)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -114,7 +137,6 @@ fun CoachCinematicBanner(
                         )
                     )
             )
-            // Subtle bottom scrim for bottom action readability
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -248,6 +270,283 @@ fun CoachSpeechStrip(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Gamified Trophy Gallery Sheet displaying Karim's unlockable bonus scenes and live progress.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CoachTrophyGallerySheet(
+    rewardsState: CoachRewardsState,
+    onDismiss: () -> Unit,
+    onSelectUnlockedScene: (CoachScene) -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.EmojiEvents,
+                        contentDescription = null,
+                        tint = SolarAmber,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Scènes bonus de Karim",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = "Réussis tes objectifs pour débloquer ses photos spéciales.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(100.dp),
+                    color = SolarAmber.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${rewardsState.unlockedCount}/${rewardsState.totalCount}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Black,
+                        color = SolarAmber,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            rewardsState.rewards.forEach { status ->
+                RewardSceneCard(
+                    status = status,
+                    onEquip = { scene ->
+                        onSelectUnlockedScene(scene)
+                        onDismiss()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RewardSceneCard(
+    status: CoachRewardStatus,
+    onEquip: (CoachScene) -> Unit
+) {
+    val reward = status.reward
+    val scene = CoachScene.forReward(reward)
+
+    if (status.isUnlocked && reward.hasArtworkReady && scene != null) {
+        // Unlocked & playable reward scene card!
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(152.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF0E1311),
+            border = BorderStroke(1.5.dp, VoltLime.copy(alpha = 0.55f))
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = scene.drawableRes),
+                    contentDescription = reward.titleFr,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopEnd
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color(0xF0090C0B),
+                                0.55f to Color(0xBF090C0B),
+                                1.0f to Color(0x18090C0B)
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = VoltLime,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "DÉBLOQUÉ · ${reward.badgeFr.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = VoltLime
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(0.75f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = reward.titleFr,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                        Text(
+                            text = reward.challengeShortFr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.80f)
+                        )
+                    }
+
+                    Button(
+                        onClick = { onEquip(scene) },
+                        shape = RoundedCornerShape(100.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoltLime,
+                            contentColor = OnVoltLime
+                        ),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            text = "Afficher Karim",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        // Locked (or pre-unlocked upcoming photo) mystery card with live progress bar!
+        val accent = when {
+            status.isUnlocked -> MintSpark
+            else -> SolarAmber
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                if (status.isUnlocked) MintSpark.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                status.isUnlocked && !reward.hasArtworkReady -> Icons.Default.Schedule
+                                else -> Icons.Default.Lock
+                            },
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = reward.titleFr,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = reward.challengeShortFr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(100.dp),
+                        color = accent.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = if (status.isUnlocked) "Photo bientôt ✓" else "${(status.progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = reward.teaserTauntFr,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                )
+
+                // Progress bar
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(status.progress.coerceIn(0.03f, 1f))
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(accent)
+                        )
+                    }
+                    Text(
+                        text = status.progressLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                }
             }
         }
     }

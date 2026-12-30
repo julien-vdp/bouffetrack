@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AssistChip
@@ -64,11 +65,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.CoachChatMessage
+import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.ui.components.CoachScene
+import app.bouffetrack.ui.components.CoachTrophyGallerySheet
 import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
 import app.bouffetrack.ui.theme.OnVoltLime
+import app.bouffetrack.ui.theme.SolarAmber
 import app.bouffetrack.ui.theme.VoltLime
 import kotlin.math.roundToInt
 
@@ -88,19 +92,25 @@ fun CoachChatScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var inputText by remember { mutableStateOf("") }
-    var sceneIdx by remember { mutableIntStateOf(-1) }
+    var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
+    var showTrophyGallery by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    val currentScene = if (sceneIdx >= 0) {
-        CoachScene.entries[sceneIdx % CoachScene.entries.size]
-    } else {
+    val unlockedScenes = remember(state.rewards.unlockedIds) {
+        CoachScene.unlockedScenes(state.rewards.unlockedIds)
+    }
+
+    val autoScene = remember(state.mood, state.healthMetrics, state.rewards.unlockedIds) {
         val active = state.healthMetrics?.activeCaloriesBurned ?: 0.0
+        val footballUnlocked = state.rewards.isUnlocked(CoachRewardId.FOOTBALL)
+        val showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER)
         when {
-            active >= 200.0 -> CoachScene.FOOTBALL
-            java.time.LocalTime.now().hour in 5..11 -> CoachScene.SHOWER
+            footballUnlocked && active >= 200.0 -> CoachScene.FOOTBALL
+            showerUnlocked && java.time.LocalTime.now().hour in 5..11 -> CoachScene.SHOWER
             else -> coachSceneForMood(state.mood)
         }
     }
+    val currentScene = pinnedScene?.takeIf { it in unlockedScenes } ?: autoScene
 
     LaunchedEffect(state.messages.size, state.isSending) {
         val totalItems = state.messages.size + 2
@@ -178,9 +188,35 @@ fun CoachChatScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
+                            onClick = { showTrophyGallery = true },
+                            shape = RoundedCornerShape(100.dp),
+                            color = Color(0xCC0A0D0C),
+                            border = BorderStroke(1.dp, SolarAmber.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.EmojiEvents,
+                                    contentDescription = "Scènes bonus",
+                                    tint = SolarAmber,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${state.rewards.unlockedCount}/${state.rewards.totalCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = SolarAmber
+                                )
+                            }
+                        }
+
+                        Surface(
                             onClick = {
-                                val next = (CoachScene.entries.indexOf(currentScene) + 1) % CoachScene.entries.size
-                                sceneIdx = next
+                                val idx = unlockedScenes.indexOf(currentScene).coerceAtLeast(0)
+                                pinnedScene = unlockedScenes[(idx + 1) % unlockedScenes.size]
                             },
                             shape = RoundedCornerShape(100.dp),
                             color = Color(0xAA0A0D0C),
@@ -491,6 +527,14 @@ fun CoachChatScreen(
                 }
             }
         }
+    }
+
+    if (showTrophyGallery) {
+        CoachTrophyGallerySheet(
+            rewardsState = state.rewards,
+            onDismiss = { showTrophyGallery = false },
+            onSelectUnlockedScene = { chosen -> pinnedScene = chosen }
+        )
     }
 }
 

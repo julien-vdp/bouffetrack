@@ -21,6 +21,8 @@ import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.SavedMeal
 import app.bouffetrack.domain.model.SavedMealItem
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardsState
+import app.bouffetrack.domain.util.CoachUnlockSystem
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.domain.util.StreakStats
@@ -57,6 +59,7 @@ data class TodayUiState(
     val healthConnected: Boolean = false,
     val healthMetrics: DailyHealthMetrics? = null,
     val coach: CoachUiState = CoachUiState(),
+    val rewards: CoachRewardsState = CoachRewardsState(),
     val availableUpdate: GitHubReleaseInfo? = null,
     val updateDownloadState: ApkDownloadState = ApkDownloadState.Idle,
     val actionFeedback: String? = null
@@ -98,7 +101,13 @@ class TodayViewModel @Inject constructor(
         repository.observeSavedMeals(),
         actionFeedbackFlow
     ) { history, saved, feedback ->
-        Triple(history.take(6), saved.take(8), feedback)
+        HistoryBundle(
+            recentDishes = history.take(6),
+            savedMeals = saved.take(8),
+            totalSavedMealsCount = saved.size,
+            aiPhotoDishesCount = history.count { it.source == FoodSource.AI_PHOTO },
+            feedback = feedback
+        )
     }
 
     private val mainDataFlow = combine(
@@ -113,9 +122,12 @@ class TodayViewModel @Inject constructor(
             summary = summary,
             goals = settings.goals,
             flirtyMode = settings.coachFlirtyMode,
-            recentDishes = historyBundle.first,
-            savedMeals = historyBundle.second,
-            actionFeedback = historyBundle.third,
+            unlockedScenes = settings.unlockedCoachScenes,
+            recentDishes = historyBundle.recentDishes,
+            savedMeals = historyBundle.savedMeals,
+            totalSavedMealsCount = historyBundle.totalSavedMealsCount,
+            aiPhotoDishesCount = historyBundle.aiPhotoDishesCount,
+            actionFeedback = historyBundle.feedback,
             streak = streak
         )
     }
@@ -149,6 +161,25 @@ class TodayViewModel @Inject constructor(
             streak = main.streak,
             flirtyPersona = main.flirtyMode
         )
+        val rewards = CoachUnlockSystem.evaluate(
+            summary = main.summary,
+            goals = main.goals,
+            streak = main.streak,
+            healthMetrics = health.third,
+            savedMealsCount = main.totalSavedMealsCount,
+            aiPhotoDishesCount = main.aiPhotoDishesCount,
+            persistedUnlockedKeys = main.unlockedScenes
+        )
+        if (rewards.newlyUnlocked.isNotEmpty()) {
+            val newKeys = rewards.newlyUnlocked.map { it.storageKey }.toSet()
+            viewModelScope.launch {
+                preferencesRepository.unlockCoachScenes(newKeys)
+            }
+            val firstTitle = rewards.newlyUnlocked.first().titleFr
+            if (actionFeedbackFlow.value == null) {
+                actionFeedbackFlow.value = "🏆 Scène Karim débloquée : $firstTitle !"
+            }
+        }
         TodayUiState(
             selectedDate = main.date,
             summary = main.summary,
@@ -168,6 +199,7 @@ class TodayViewModel @Inject constructor(
                 isLoadingAi = coachAi.second,
                 aiError = coachAi.third
             ),
+            rewards = rewards,
             availableUpdate = update,
             updateDownloadState = dlState,
             actionFeedback = main.actionFeedback
@@ -332,13 +364,24 @@ class TodayViewModel @Inject constructor(
         actionFeedbackFlow.value = null
     }
 
+    private data class HistoryBundle(
+        val recentDishes: List<DishHistoryItem>,
+        val savedMeals: List<SavedMeal>,
+        val totalSavedMealsCount: Int,
+        val aiPhotoDishesCount: Int,
+        val feedback: String?
+    )
+
     private data class MainData(
         val date: LocalDate,
         val summary: DailySummary,
         val goals: DailyGoals,
         val flirtyMode: Boolean,
+        val unlockedScenes: Set<String>,
         val recentDishes: List<DishHistoryItem>,
         val savedMeals: List<SavedMeal>,
+        val totalSavedMealsCount: Int,
+        val aiPhotoDishesCount: Int,
         val actionFeedback: String?,
         val streak: StreakStats
     )

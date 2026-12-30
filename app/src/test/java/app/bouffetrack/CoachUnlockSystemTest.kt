@@ -1,0 +1,81 @@
+package app.bouffetrack
+
+import app.bouffetrack.domain.model.DailyGoals
+import app.bouffetrack.domain.model.DailyHealthMetrics
+import app.bouffetrack.domain.model.FoodSource
+import app.bouffetrack.domain.model.MealEntry
+import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.domain.util.CoachUnlockSystem
+import app.bouffetrack.domain.util.NutritionQualityCalculator
+import app.bouffetrack.domain.util.StreakStats
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoachUnlockSystemTest {
+
+    @Test
+    fun specialScenesStayLockedAtStartAndUnlockOnGoals() {
+        val goals = DailyGoals(caloriesKcal = 2100, proteinGrams = 120)
+        val emptySummary = NutritionQualityCalculator.summarize("2026-12-30", emptyList(), goals)
+
+        val initial = CoachUnlockSystem.evaluate(
+            summary = emptySummary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 1, totalLoggedDays = 1),
+            healthMetrics = DailyHealthMetrics(date = "2026-12-30", steps = 2000L, activeCaloriesBurned = 90.0),
+            savedMealsCount = 0,
+            aiPhotoDishesCount = 0,
+            persistedUnlockedKeys = emptySet()
+        )
+        assertFalse(initial.isUnlocked(CoachRewardId.SHOWER))
+        assertFalse(initial.isUnlocked(CoachRewardId.FOOTBALL))
+
+        // Hit protein goal (>= 85% of 120g = 102g) + 6500 steps -> unlocks SHOWER & FOOTBALL
+        val strongEntry = MealEntry(
+            date = "2026-12-30",
+            timestampMillis = 1L,
+            mealType = MealType.LUNCH,
+            foodName = "Poulet & légumes",
+            source = FoodSource.MANUAL,
+            quantityGrams = 400.0,
+            caloriesKcal = 700.0,
+            proteinGrams = 105.0,
+            carbsGrams = 45.0,
+            fatGrams = 14.0,
+            fiberGrams = 12.0
+        )
+        val strongSummary = NutritionQualityCalculator.summarize("2026-12-30", listOf(strongEntry), goals)
+        val unlocked = CoachUnlockSystem.evaluate(
+            summary = strongSummary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 2, totalLoggedDays = 2),
+            healthMetrics = DailyHealthMetrics(date = "2026-12-30", steps = 6500L, activeCaloriesBurned = 310.0),
+            savedMealsCount = 2,
+            aiPhotoDishesCount = 1,
+            persistedUnlockedKeys = emptySet()
+        )
+        assertTrue(unlocked.isUnlocked(CoachRewardId.SHOWER))
+        assertTrue(unlocked.isUnlocked(CoachRewardId.FOOTBALL))
+        assertTrue(unlocked.isUnlocked(CoachRewardId.KITCHEN_APRON))
+        assertTrue(CoachRewardId.SHOWER in unlocked.newlyUnlocked)
+    }
+
+    @Test
+    fun persistedUnlockRemainsUnlockedNextMorning() {
+        val goals = DailyGoals()
+        val emptySummary = NutritionQualityCalculator.summarize("2026-12-31", emptyList(), goals)
+        val nextDay = CoachUnlockSystem.evaluate(
+            summary = emptySummary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 1, totalLoggedDays = 1),
+            healthMetrics = null,
+            savedMealsCount = 0,
+            aiPhotoDishesCount = 0,
+            persistedUnlockedKeys = setOf(CoachRewardId.SHOWER.storageKey)
+        )
+        assertTrue(nextDay.isUnlocked(CoachRewardId.SHOWER))
+        assertFalse(CoachRewardId.SHOWER in nextDay.newlyUnlocked)
+    }
+}

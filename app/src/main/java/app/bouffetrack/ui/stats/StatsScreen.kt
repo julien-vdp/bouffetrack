@@ -46,10 +46,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.NutriScoreBadge
+import app.bouffetrack.ui.components.coachSceneForMood
 import app.bouffetrack.ui.theme.CoralFlame
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
@@ -131,8 +133,9 @@ fun StatsScreen(
             }
         }
 
-        // Cinematic Post-Football Match Sweaty Coach Karim Banner!
+        // Cinematic Coach Karim Banner: Sweaty Football scene once unlocked, otherwise mood coach!
         item {
+            val footballUnlocked = CoachRewardId.FOOTBALL.storageKey in state.unlockedCoachScenes
             val accent = when (verdictMood) {
                 CoachMood.STRICT -> CoralFlame
                 CoachMood.PROUD -> MintSpark
@@ -140,8 +143,12 @@ fun StatsScreen(
                 CoachMood.DEFAULT -> VoltLime
             }
             CoachCinematicBanner(
-                scene = CoachScene.FOOTBALL,
-                eyebrow = "Débrief après-match · ${state.selectedDays}j",
+                scene = if (footballUnlocked) CoachScene.FOOTBALL else coachSceneForMood(verdictMood),
+                eyebrow = if (footballUnlocked) {
+                    "Débrief après-match · ${state.selectedDays}j"
+                } else {
+                    "Bilan ${state.selectedDays}j · 🔒 Foot à 6 000 pas ou Score 80+"
+                },
                 title = if (state.coachFlirtyMode) "Le bilan de Karim" else "Bilan nutrition (${state.selectedDays}j)",
                 message = verdictText,
                 height = 196.dp,

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.bouffetrack.BuildConfig
 import app.bouffetrack.domain.model.DailyGoals
@@ -37,7 +38,8 @@ data class UserSettings(
     val githubRepo: String = BuildConfig.DEFAULT_GITHUB_REPO,
     val syncNutritionToHealthConnect: Boolean = false,
     val coachFlirtyMode: Boolean = true,
-    val themeMode: AppThemeMode = AppThemeMode.DARK
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val unlockedCoachScenes: Set<String> = emptySet()
 ) {
     companion object {
         const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -60,6 +62,7 @@ class UserPreferencesRepository @Inject constructor(
         val SYNC_HEALTH_CONNECT = booleanPreferencesKey("sync_health_connect")
         val COACH_FLIRTY_MODE = booleanPreferencesKey("coach_flirty_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val UNLOCKED_COACH_SCENES = stringSetPreferencesKey("unlocked_coach_scenes")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -77,7 +80,8 @@ class UserPreferencesRepository @Inject constructor(
             githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO,
             syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false,
             coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true,
-            themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE])
+            themeMode = AppThemeMode.fromKey(prefs[Keys.THEME_MODE]),
+            unlockedCoachScenes = prefs[Keys.UNLOCKED_COACH_SCENES] ?: emptySet()
         )
     }
 
@@ -121,6 +125,16 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.storageKey
+        }
+    }
+
+    suspend fun unlockCoachScenes(sceneKeys: Set<String>) {
+        if (sceneKeys.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.UNLOCKED_COACH_SCENES] ?: emptySet()
+            if (!current.containsAll(sceneKeys)) {
+                prefs[Keys.UNLOCKED_COACH_SCENES] = current + sceneKeys
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DinnerDining
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
@@ -84,10 +85,13 @@ import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
+import app.bouffetrack.ui.components.CoachTrophyGallerySheet
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
@@ -121,7 +125,8 @@ fun TodayScreen(
     val defaultMeal = defaultMealForCurrentHour()
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
     var saveTemplateMeal by remember { mutableStateOf<MealType?>(null) }
-    var manualSceneOffset by remember { mutableIntStateOf(-1) }
+    var showTrophyGallery by remember { mutableStateOf(false) }
+    var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
 
     LaunchedEffect(state.actionFeedback) {
         if (state.actionFeedback != null) {
@@ -140,25 +145,32 @@ fun TodayScreen(
         viewModel.refreshHealthMetrics()
     }
 
-    // Contextual Coach Karim scene: morning shower, post-football active day, or mood-driven
-    val autoCoachScene = remember(state.coach.mood, state.summary.entries.size, state.healthMetrics) {
+    val unlockedScenes = remember(state.rewards.unlockedIds) {
+        CoachScene.unlockedScenes(state.rewards.unlockedIds)
+    }
+
+    // Contextual Coach Karim scene: ONLY uses special bonus scenes once unlocked by real goals!
+    val autoCoachScene = remember(
+        state.coach.mood,
+        state.summary.entries.size,
+        state.healthMetrics,
+        state.rewards.unlockedIds
+    ) {
         val hour = LocalTime.now().hour
         val activeBurned = state.healthMetrics?.activeCaloriesBurned ?: 0.0
         val steps = state.healthMetrics?.steps ?: 0L
+        val showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER)
+        val footballUnlocked = state.rewards.isUnlocked(CoachRewardId.FOOTBALL)
         when {
-            activeBurned >= 250.0 || steps >= 6000L -> CoachScene.FOOTBALL
-            hour in 5..11 && state.summary.entries.size <= 1 -> CoachScene.SHOWER
+            footballUnlocked && (activeBurned >= 250.0 || steps >= 6000L || state.summary.qualityScore >= 80) -> CoachScene.FOOTBALL
+            showerUnlocked && (hour in 5..11 || state.summary.totalProtein >= state.goals.proteinGrams * 0.85) -> CoachScene.SHOWER
             state.coach.mood == CoachMood.STRICT -> CoachScene.STRICT
             state.coach.mood == CoachMood.FIRE -> CoachScene.FIRE
             state.coach.mood == CoachMood.PROUD -> CoachScene.PROUD
             else -> coachSceneForMood(state.coach.mood)
         }
     }
-    val displayedScene = if (manualSceneOffset >= 0) {
-        CoachScene.entries[manualSceneOffset % CoachScene.entries.size]
-    } else {
-        autoCoachScene
-    }
+    val displayedScene = pinnedScene?.takeIf { it in unlockedScenes } ?: autoCoachScene
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -499,11 +511,13 @@ fun TodayScreen(
         item {
             CoachKarimCinematicSection(
                 coach = state.coach,
+                rewards = state.rewards,
                 scene = displayedScene,
                 onCycleScene = {
-                    val currentIndex = CoachScene.entries.indexOf(displayedScene)
-                    manualSceneOffset = (currentIndex + 1) % CoachScene.entries.size
+                    val currentIndex = unlockedScenes.indexOf(displayedScene).coerceAtLeast(0)
+                    pinnedScene = unlockedScenes[(currentIndex + 1) % unlockedScenes.size]
                 },
+                onOpenTrophies = { showTrophyGallery = true },
                 onOpenCoachChat = onOpenCoachChat,
                 onAskAi = viewModel::askCoachAiFeedback
             )
@@ -604,6 +618,7 @@ fun TodayScreen(
             initialMealType = meal,
             recentDishes = state.recentDishes,
             savedMeals = state.savedMeals,
+            showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER),
             onDismiss = { addSheetMeal = null },
             onPickPhotoAi = { chosenMeal -> onOpenPhotoAi(dateStr, chosenMeal) },
             onPickBarcode = { chosenMeal -> onOpenScanner(dateStr, chosenMeal) },
@@ -615,6 +630,14 @@ fun TodayScreen(
                 viewModel.quickLogSavedMeal(savedMeal, chosenMeal)
             },
             onOpenFullHistory = onOpenHistoryTab
+        )
+    }
+
+    if (showTrophyGallery) {
+        CoachTrophyGallerySheet(
+            rewardsState = state.rewards,
+            onDismiss = { showTrophyGallery = false },
+            onSelectUnlockedScene = { chosen -> pinnedScene = chosen }
         )
     }
 }
@@ -755,8 +778,10 @@ private fun HealthBentoTile(
 @Composable
 private fun CoachKarimCinematicSection(
     coach: CoachUiState,
+    rewards: CoachRewardsState,
     scene: CoachScene,
     onCycleScene: () -> Unit,
+    onOpenTrophies: () -> Unit,
     onOpenCoachChat: () -> Unit,
     onAskAi: () -> Unit
 ) {
@@ -775,31 +800,47 @@ private fun CoachKarimCinematicSection(
             eyebrow = "${scene.moodTag} · ${coach.focusBadge}",
             title = coachTitle,
             message = message,
-            height = 222.dp,
+            height = 226.dp,
             accentColor = accent,
             modifier = Modifier.clickable(onClick = onOpenCoachChat),
             trailingTopContent = {
-                Surface(
-                    onClick = onCycleScene,
-                    shape = RoundedCornerShape(100.dp),
-                    color = Color(0xAA0B0E0D),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        onClick = onOpenTrophies,
+                        shape = RoundedCornerShape(100.dp),
+                        color = Color(0xCC0B0E0D),
+                        border = BorderStroke(1.dp, SolarAmber.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.EmojiEvents,
+                                contentDescription = "Scènes bonus",
+                                tint = SolarAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "${rewards.unlockedCount}/${rewards.totalCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SolarAmber
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onCycleScene,
+                        shape = CircleShape,
+                        color = Color(0xAA0B0E0D),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                     ) {
                         Icon(
                             Icons.Default.Shuffle,
                             contentDescription = "Changer de scène",
                             tint = Color.White,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = scene.labelFr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
+                            modifier = Modifier.padding(6.dp).size(14.dp)
                         )
                     }
                 }

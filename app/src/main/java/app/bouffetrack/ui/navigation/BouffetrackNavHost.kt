@@ -92,6 +92,7 @@ fun BouffetrackAppRoot(
     val currentDest = navBackStackEntry?.destination
     val recentDishes by quickAddViewModel.recentDishes.collectAsStateWithLifecycle()
     val savedMeals by quickAddViewModel.savedMeals.collectAsStateWithLifecycle()
+    val showerUnlocked by quickAddViewModel.showerUnlocked.collectAsStateWithLifecycle()
     var showGlobalAddSheet by remember { mutableStateOf(false) }
 
     val showFloatingDock = TopTab.entries.any { tab ->
@@ -296,6 +297,7 @@ fun BouffetrackAppRoot(
             initialMealType = defaultMeal,
             recentDishes = recentDishes,
             savedMeals = savedMeals,
+            showerUnlocked = showerUnlocked,
             onDismiss = { showGlobalAddSheet = false },
             onPickPhotoAi = { chosenMeal -> navController.navigate("photo/$todayStr/${chosenMeal.name}") },
             onPickBarcode = { chosenMeal -> navController.navigate("scan/$todayStr/${chosenMeal.name}") },

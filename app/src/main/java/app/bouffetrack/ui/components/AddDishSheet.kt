@@ -61,6 +61,7 @@ fun AddDishModalSheet(
     initialMealType: MealType,
     recentDishes: List<DishHistoryItem>,
     savedMeals: List<SavedMeal> = emptyList(),
+    showerUnlocked: Boolean = false,
     onDismiss: () -> Unit,
     onPickPhotoAi: (MealType) -> Unit,
     onPickBarcode: (MealType) -> Unit,
@@ -84,10 +85,10 @@ fun AddDishModalSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Cinematic Coach Karim (post-shower shirtless) header inside the add sheet
+            // Cinematic Coach Karim header: shows Shower reward once unlocked, otherwise Strict coach!
             CoachCinematicBanner(
-                scene = CoachScene.SHOWER,
-                eyebrow = "Karim · En direct",
+                scene = if (showerUnlocked) CoachScene.SHOWER else CoachScene.STRICT,
+                eyebrow = if (showerUnlocked) "Karim · Bonus vestiaire" else "Karim · En direct",
                 title = "Pose ton assiette ici",
                 message = "Photo IA, scan multi-bases, saisie manuelle ou repas complet en 1 tap — on vise juste sur les macros.",
                 height = 122.dp,
