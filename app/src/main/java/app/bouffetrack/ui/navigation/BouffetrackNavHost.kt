@@ -3,6 +3,7 @@ package app.bouffetrack.ui.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -24,14 +25,17 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.ui.add.AddFoodScreen
+import app.bouffetrack.ui.history.HistoryScreen
 import app.bouffetrack.ui.photo.PhotoAnalysisScreen
 import app.bouffetrack.ui.scanner.BarcodeScannerScreen
 import app.bouffetrack.ui.settings.SettingsScreen
 import app.bouffetrack.ui.stats.StatsScreen
 import app.bouffetrack.ui.today.TodayScreen
+import java.time.LocalDate
 
 private enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
     TODAY("today", "Journal", Icons.Default.Restaurant),
+    HISTORY("history", "Historique", Icons.Default.History),
     STATS("stats", "Bilan", Icons.Default.BarChart),
     SETTINGS("settings", "Réglages", Icons.Default.Settings)
 }
@@ -45,6 +49,16 @@ fun BouffetrackAppRoot() {
         currentDest?.hierarchy?.any { it.route == tab.route } == true
     }
 
+    fun switchToTab(tab: TopTab) {
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
@@ -53,15 +67,7 @@ fun BouffetrackAppRoot() {
                         val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
                         NavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { switchToTab(tab) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) }
                         )
@@ -85,6 +91,15 @@ fun BouffetrackAppRoot() {
                     },
                     onOpenPhotoAi = { date, meal ->
                         navController.navigate("photo/$date/${meal.name}")
+                    },
+                    onOpenHistoryTab = { switchToTab(TopTab.HISTORY) }
+                )
+            }
+
+            composable(TopTab.HISTORY.route) {
+                HistoryScreen(
+                    onOpenAddDish = {
+                        navController.navigate("add/${LocalDate.now()}/${MealType.LUNCH.name}")
                     }
                 )
             }
@@ -104,7 +119,7 @@ fun BouffetrackAppRoot() {
                     navArgument("mealType") { type = NavType.StringType }
                 )
             ) { backStack ->
-                val date = backStack.arguments?.getString("date") ?: java.time.LocalDate.now().toString()
+                val date = backStack.arguments?.getString("date") ?: LocalDate.now().toString()
                 val meal = MealType.fromString(backStack.arguments?.getString("mealType").orEmpty())
                 AddFoodScreen(
                     date = date,
@@ -120,7 +135,7 @@ fun BouffetrackAppRoot() {
                     navArgument("mealType") { type = NavType.StringType }
                 )
             ) { backStack ->
-                val date = backStack.arguments?.getString("date") ?: java.time.LocalDate.now().toString()
+                val date = backStack.arguments?.getString("date") ?: LocalDate.now().toString()
                 val meal = MealType.fromString(backStack.arguments?.getString("mealType").orEmpty())
                 BarcodeScannerScreen(
                     date = date,
@@ -140,20 +155,13 @@ fun BouffetrackAppRoot() {
                     navArgument("mealType") { type = NavType.StringType }
                 )
             ) { backStack ->
-                val date = backStack.arguments?.getString("date") ?: java.time.LocalDate.now().toString()
+                val date = backStack.arguments?.getString("date") ?: LocalDate.now().toString()
                 val meal = MealType.fromString(backStack.arguments?.getString("mealType").orEmpty())
                 PhotoAnalysisScreen(
                     date = date,
                     initialMealType = meal,
                     onBack = { navController.popBackStack() },
-                    onOpenSettings = {
-                        navController.navigate(TopTab.SETTINGS.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                        }
-                    }
+                    onOpenSettings = { switchToTab(TopTab.SETTINGS) }
                 )
             }
         }

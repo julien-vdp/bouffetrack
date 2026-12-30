@@ -8,8 +8,12 @@ import app.bouffetrack.data.local.entity.FoodItemEntity
 import app.bouffetrack.data.local.entity.MealEntryEntity
 import app.bouffetrack.data.remote.OpenFoodFactsClient
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.FoodItem
+import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.MealEntry
+import app.bouffetrack.domain.model.NovaGroup
+import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -60,6 +64,44 @@ class NutritionRepository @Inject constructor(
             }
         }
     }
+
+    fun observeDishHistory(query: String = ""): Flow<List<DishHistoryItem>> =
+        mealEntryDao.observeRecentEntries().map { entities ->
+            val normalizedQuery = query.trim().lowercase()
+            entities
+                .groupBy { "${it.foodName.trim().lowercase()}|${it.brand.trim().lowercase()}" }
+                .values
+                .map { group ->
+                    val latest = group.first()
+                    DishHistoryItem(
+                        foodName = latest.foodName,
+                        brand = latest.brand,
+                        source = FoodSource.fromString(latest.source),
+                        lastQuantityGrams = latest.quantityGrams,
+                        lastCaloriesKcal = latest.caloriesKcal,
+                        lastProteinGrams = latest.proteinGrams,
+                        lastCarbsGrams = latest.carbsGrams,
+                        lastSugarsGrams = latest.sugarsGrams,
+                        lastFatGrams = latest.fatGrams,
+                        lastSaturatedFatGrams = latest.saturatedFatGrams,
+                        lastFiberGrams = latest.fiberGrams,
+                        lastSaltGrams = latest.saltGrams,
+                        nutriScore = NutriScore.fromRaw(latest.nutriScore),
+                        novaGroup = NovaGroup.fromRaw(latest.novaGroup),
+                        timesLogged = group.size,
+                        lastTimestampMillis = latest.timestampMillis
+                    )
+                }
+                .filter { item ->
+                    normalizedQuery.isBlank() ||
+                        item.foodName.lowercase().contains(normalizedQuery) ||
+                        item.brand.lowercase().contains(normalizedQuery)
+                }
+                .sortedWith(
+                    compareByDescending<DishHistoryItem> { it.lastTimestampMillis }
+                        .thenByDescending { it.timesLogged }
+                )
+        }
 
     fun searchLocalFoods(query: String): Flow<List<FoodItem>> =
         foodItemDao.searchFoods(query).map { list -> list.map { it.toDomain() } }

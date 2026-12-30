@@ -197,6 +197,52 @@ data class AiMealAnalysis(
     val items: List<AiRecognizedItem>
 )
 
+data class DishHistoryItem(
+    val foodName: String,
+    val brand: String,
+    val source: FoodSource,
+    val lastQuantityGrams: Double,
+    val lastCaloriesKcal: Double,
+    val lastProteinGrams: Double,
+    val lastCarbsGrams: Double,
+    val lastSugarsGrams: Double,
+    val lastFatGrams: Double,
+    val lastSaturatedFatGrams: Double,
+    val lastFiberGrams: Double,
+    val lastSaltGrams: Double,
+    val nutriScore: NutriScore,
+    val novaGroup: NovaGroup,
+    val timesLogged: Int,
+    val lastTimestampMillis: Long
+) {
+    fun toMealEntry(
+        date: String,
+        mealType: MealType,
+        quantityGrams: Double = lastQuantityGrams
+    ): MealEntry {
+        val factor = quantityGrams.coerceAtLeast(1.0) / lastQuantityGrams.coerceAtLeast(1.0)
+        return MealEntry(
+            date = date,
+            timestampMillis = System.currentTimeMillis(),
+            mealType = mealType,
+            foodName = foodName,
+            brand = brand,
+            source = source,
+            quantityGrams = quantityGrams.coerceAtLeast(1.0),
+            caloriesKcal = lastCaloriesKcal * factor,
+            proteinGrams = lastProteinGrams * factor,
+            carbsGrams = lastCarbsGrams * factor,
+            sugarsGrams = lastSugarsGrams * factor,
+            fatGrams = lastFatGrams * factor,
+            saturatedFatGrams = lastSaturatedFatGrams * factor,
+            fiberGrams = lastFiberGrams * factor,
+            saltGrams = lastSaltGrams * factor,
+            nutriScore = nutriScore,
+            novaGroup = novaGroup
+        )
+    }
+}
+
 data class GitHubReleaseInfo(
     val tagName: String,
     val title: String,

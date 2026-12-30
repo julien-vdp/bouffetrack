@@ -1,7 +1,9 @@
 package app.bouffetrack.ui.today
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BakeryDining
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
@@ -29,13 +30,11 @@ import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DinnerDining
 import androidx.compose.material.icons.filled.LunchDining
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +43,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,15 +62,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.R
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
+import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
 import app.bouffetrack.ui.components.MacroProgressBar
 import app.bouffetrack.ui.components.NovaBadge
 import app.bouffetrack.ui.components.NutriScoreBadge
 import app.bouffetrack.ui.theme.AmberWarm
-import app.bouffetrack.ui.theme.BerryPurple
-import app.bouffetrack.ui.theme.Nova1Color
-import app.bouffetrack.ui.theme.Nova3Color
-import app.bouffetrack.ui.theme.Nova4Color
+import app.bouffetrack.ui.theme.ForestDeep
+import app.bouffetrack.ui.theme.ForestMid
 import app.bouffetrack.ui.theme.SageGreen
 import app.bouffetrack.ui.theme.SlateBlue
 import app.bouffetrack.ui.theme.Terracotta
@@ -84,300 +85,357 @@ fun TodayScreen(
     onOpenSearch: (date: String, mealType: MealType) -> Unit,
     onOpenScanner: (date: String, mealType: MealType) -> Unit,
     onOpenPhotoAi: (date: String, mealType: MealType) -> Unit,
+    onOpenHistoryTab: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dateStr = state.selectedDate.toString()
     val isToday = state.selectedDate == LocalDate.now()
     val defaultMeal = defaultMealForCurrentHour()
+    var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Brand & Date Header
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_brand_badge),
-                            contentDescription = "Bouffetrack",
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Text(
-                            text = "Bouffetrack",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = viewModel::previousDay) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Jour précédent")
-                        }
-                        Text(
-                            text = if (isToday) "Aujourd'hui" else state.selectedDate.format(dateHeaderFormatter)
-                                .replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        IconButton(onClick = viewModel::nextDay, enabled = !isToday) {
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Jour suivant")
-                        }
-                    }
-                }
-                if (!isToday) {
-                    AssistChip(
-                        onClick = viewModel::selectToday,
-                        label = { Text("Revenir à aujourd'hui") }
-                    )
-                }
-            }
-        }
-
-        // Quick Add Action Strip (Photo IA / Scan / Chercher)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = { onOpenPhotoAi(dateStr, defaultMeal) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Photo IA", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                FilledTonalButton(
-                    onClick = { onOpenScanner(dateStr, defaultMeal) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scanner", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                FilledTonalButton(
-                    onClick = { onOpenSearch(dateStr, defaultMeal) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Chercher", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-
-        // Hero Summary Card (Calories + Quality + Macros)
-        item {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
-                                    MaterialTheme.colorScheme.surface
-                                )
-                            )
-                        )
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Brand & Date Header
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        CalorieProgressRing(
-                            consumedKcal = state.summary.totalCalories,
-                            goalKcal = state.goals.caloriesKcal
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val remaining = (state.goals.caloriesKcal - state.summary.totalCalories).roundToInt()
-                            Text(
-                                text = if (remaining >= 0) "$remaining kcal restantes" else "${-remaining} kcal au-dessus",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_brand_badge),
+                                contentDescription = "Bouffetrack",
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
                             )
-                            QualityPillRow(
-                                qualityScore = state.summary.qualityScore,
-                                ultraProcessedPercent = state.summary.ultraProcessedSharePercent,
-                                hasEntries = state.summary.entries.isNotEmpty()
-                            )
-                            Text(
-                                text = "Sucres ${state.summary.totalSugars.roundToInt()}g · Sel ${"%.1f".format(state.summary.totalSalt)}g",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column {
+                                Text(
+                                    text = "Bouffetrack",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Suivi global & qualité",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = viewModel::previousDay,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(Icons.Default.ChevronLeft, contentDescription = "Jour précédent")
+                                }
+                                Text(
+                                    text = if (isToday) "Aujourd'hui" else state.selectedDate.format(dateHeaderFormatter)
+                                        .replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                IconButton(
+                                    onClick = viewModel::nextDay,
+                                    enabled = !isToday,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Jour suivant")
+                                }
+                            }
                         }
                     }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        MacroProgressBar(
-                            label = "Protéines",
-                            currentGrams = state.summary.totalProtein,
-                            goalGrams = state.goals.proteinGrams,
-                            color = SlateBlue,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MacroProgressBar(
-                            label = "Glucides",
-                            currentGrams = state.summary.totalCarbs,
-                            goalGrams = state.goals.carbsGrams,
-                            color = AmberWarm,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        MacroProgressBar(
-                            label = "Lipides",
-                            currentGrams = state.summary.totalFat,
-                            goalGrams = state.goals.fatGrams,
-                            color = Terracotta,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MacroProgressBar(
-                            label = "Fibres",
-                            currentGrams = state.summary.totalFiber,
-                            goalGrams = state.goals.fiberGrams,
-                            color = SageGreen,
-                            modifier = Modifier.weight(1f)
+                    if (!isToday) {
+                        AssistChip(
+                            onClick = viewModel::selectToday,
+                            label = { Text("Revenir à aujourd'hui") }
                         )
                     }
                 }
             }
-        }
 
-        // Illustrated welcome banner when day is empty
-        if (state.summary.entries.isEmpty()) {
+            // Botanical Dark-Forest Hero Card (Calories + Quality + Macros)
             item {
-                Card(
+                ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(28.dp),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp)
                 ) {
-                    Column {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_meal_hero),
-                            contentDescription = "Illustration assiette équilibrée",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(145.dp),
-                            contentScale = ContentScale.Crop
-                        )
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Prêt à enregistrer ton premier repas ?",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(ForestDeep, ForestMid)
+                                )
                             )
-                            Text(
-                                text = "Prends ton assiette en photo pour l'analyse IA, scanne un code-barres ou pioche dans la base Ciqual.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CalorieProgressRing(
+                                consumedKcal = state.summary.totalCalories,
+                                goalKcal = state.goals.caloriesKcal,
+                                size = 118.dp,
+                                onDarkSurface = true
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val remaining = (state.goals.caloriesKcal - state.summary.totalCalories).roundToInt()
+                                Text(
+                                    text = if (remaining >= 0) "$remaining kcal" else "+${-remaining} kcal",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (remaining >= 0) "restantes aujourd'hui" else "au-dessus de l'objectif",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                                HeroQualityBadges(
+                                    qualityScore = state.summary.qualityScore,
+                                    ultraProcessedPercent = state.summary.ultraProcessedSharePercent,
+                                    hasEntries = state.summary.entries.isNotEmpty()
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            MacroProgressBar(
+                                label = "Protéines",
+                                currentGrams = state.summary.totalProtein,
+                                goalGrams = state.goals.proteinGrams,
+                                color = Color(0xFF9CD4FF),
+                                onDarkSurface = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MacroProgressBar(
+                                label = "Glucides",
+                                currentGrams = state.summary.totalCarbs,
+                                goalGrams = state.goals.carbsGrams,
+                                color = Color(0xFFFFD178),
+                                onDarkSurface = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            MacroProgressBar(
+                                label = "Lipides",
+                                currentGrams = state.summary.totalFat,
+                                goalGrams = state.goals.fatGrams,
+                                color = Color(0xFFFFA88C),
+                                onDarkSurface = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MacroProgressBar(
+                                label = "Fibres",
+                                currentGrams = state.summary.totalFiber,
+                                goalGrams = state.goals.fiberGrams,
+                                color = Color(0xFFA7F0B5),
+                                onDarkSurface = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
+
+            // 3 Illustrated Quick-Action Cards (Photo IA / Scanner / Saisir)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    QuickAddVisualCard(
+                        title = "Photo IA",
+                        subtitle = "Analyser le plat",
+                        imageRes = R.drawable.img_card_photo_ai,
+                        onClick = { onOpenPhotoAi(dateStr, defaultMeal) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickAddVisualCard(
+                        title = "Scanner",
+                        subtitle = "Code-barres",
+                        imageRes = R.drawable.img_card_barcode,
+                        onClick = { onOpenScanner(dateStr, defaultMeal) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickAddVisualCard(
+                        title = "À la main",
+                        subtitle = "Saisie & Ciqual",
+                        imageRes = R.drawable.img_card_manual,
+                        onClick = { onOpenSearch(dateStr, defaultMeal) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Meal Sections (each '+' opens the unified AddDishModalSheet!)
+            items(MealType.entries) { mealType ->
+                val mealEntries = state.summary.entries.filter { it.mealType == mealType }
+                MealSectionCard(
+                    mealType = mealType,
+                    entries = mealEntries,
+                    onAddClick = { addSheetMeal = mealType },
+                    onDuplicate = viewModel::duplicateEntryToToday,
+                    onDelete = { viewModel.deleteEntry(it.id) }
+                )
+            }
         }
 
-        // Meal Sections
-        items(MealType.entries) { mealType ->
-            val mealEntries = state.summary.entries.filter { it.mealType == mealType }
-            MealSectionCard(
-                mealType = mealType,
-                entries = mealEntries,
-                onAddClick = { onOpenSearch(dateStr, mealType) },
-                onDuplicate = viewModel::duplicateEntryToToday,
-                onDelete = { viewModel.deleteEntry(it.id) }
-            )
-        }
+        // Prominent Floating CTA to add a dish with all 3 modes + History
+        ExtendedFloatingActionButton(
+            onClick = { addSheetMeal = defaultMeal },
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            text = { Text("Ajouter un plat", fontWeight = FontWeight.Bold) },
+            containerColor = Terracotta,
+            contentColor = Color.White,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        )
+    }
 
-        item { Spacer(Modifier.height(24.dp)) }
+    // Unified Add Dish Sheet (Photo IA / Code-barres / Saisie à la main + Historique 1 tap)
+    addSheetMeal?.let { meal ->
+        AddDishModalSheet(
+            initialMealType = meal,
+            recentDishes = state.recentDishes,
+            onDismiss = { addSheetMeal = null },
+            onPickPhotoAi = { chosenMeal -> onOpenPhotoAi(dateStr, chosenMeal) },
+            onPickBarcode = { chosenMeal -> onOpenScanner(dateStr, chosenMeal) },
+            onPickManualOrSearch = { chosenMeal -> onOpenSearch(dateStr, chosenMeal) },
+            onQuickAddHistoryDish = { dish, chosenMeal ->
+                viewModel.quickLogHistoryDish(dish, chosenMeal)
+            },
+            onOpenFullHistory = onOpenHistoryTab
+        )
     }
 }
 
 @Composable
-private fun QualityPillRow(
+private fun HeroQualityBadges(
     qualityScore: Int,
     ultraProcessedPercent: Int,
     hasEntries: Boolean
 ) {
     if (!hasEntries) {
-        Text(
-            text = "Qualité : ajoute un premier aliment",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Surface(
+            color = Color.White.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Text(
+                text = "Ajoute un premier repas",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
         return
     }
-    val scoreColor = when {
-        qualityScore >= 75 -> Nova1Color
-        qualityScore >= 50 -> Nova3Color
-        else -> Nova4Color
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
-            color = scoreColor.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(8.dp)
+            color = Color(0xFFA7F0B5).copy(alpha = 0.22f),
+            shape = RoundedCornerShape(10.dp)
         ) {
             Text(
                 text = "Qualité $qualityScore/100",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = scoreColor,
+                color = Color(0xFFDDFCE3),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
         Surface(
-            color = BerryPurple.copy(alpha = 0.12f),
-            shape = RoundedCornerShape(8.dp)
+            color = Color.White.copy(alpha = 0.16f),
+            shape = RoundedCornerShape(10.dp)
         ) {
             Text(
-                text = "NOVA 4 : $ultraProcessedPercent%",
-                style = MaterialTheme.typography.labelMedium,
-                color = BerryPurple,
+                text = "NOVA 4 · $ultraProcessedPercent%",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun QuickAddVisualCard(
+    title: String,
+    subtitle: String,
+    @DrawableRes imageRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = painterResource(id = imageRes),
+                contentDescription = title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(78.dp),
+                contentScale = ContentScale.Crop
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -395,7 +453,7 @@ private fun MealSectionCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -406,27 +464,27 @@ private fun MealSectionCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(mealTint.copy(alpha = 0.14f)),
+                            .background(mealTint.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = mealIcon,
                             contentDescription = null,
                             tint = mealTint,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Column {
                         Text(
                             text = mealType.labelFr,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "$sectionKcal kcal",
@@ -435,24 +493,41 @@ private fun MealSectionCard(
                         )
                     }
                 }
-                IconButton(onClick = onAddClick) {
-                    Icon(Icons.Default.Add, contentDescription = "Ajouter à ${mealType.labelFr}")
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAddClick)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = "Ajouter à ${mealType.labelFr}",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
             if (entries.isEmpty()) {
                 Text(
-                    text = "Rien enregistré pour ce repas.",
+                    text = "Appuie sur + pour scanner, photographier ou saisir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, start = 46.dp)
+                    modifier = Modifier.padding(top = 8.dp, start = 52.dp)
                 )
             } else {
                 entries.forEachIndexed { idx, entry ->
                     if (idx > 0) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
                     } else {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                     }
                     MealEntryRow(
                         entry = entry,
@@ -482,11 +557,11 @@ private fun MealEntryRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = entry.foodName,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -499,7 +574,7 @@ private fun MealEntryRow(
                 NutriScoreBadge(entry.nutriScore)
                 NovaBadge(entry.novaGroup)
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(

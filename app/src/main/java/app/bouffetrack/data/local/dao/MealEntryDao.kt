@@ -19,6 +19,9 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries WHERE date >= :startDate AND date <= :endDate ORDER BY date ASC, timestampMillis ASC")
     suspend fun getEntriesInRange(startDate: String, endDate: String): List<MealEntryEntity>
 
+    @Query("SELECT * FROM meal_entries ORDER BY timestampMillis DESC LIMIT 500")
+    fun observeRecentEntries(): Flow<List<MealEntryEntity>>
+
     @Query("SELECT * FROM meal_entries ORDER BY date ASC, timestampMillis ASC")
     suspend fun getAllEntries(): List<MealEntryEntity>
 

@@ -3,6 +3,7 @@ package app.bouffetrack.ui.stats
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,9 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.ui.components.NutriScoreBadge
-import app.bouffetrack.ui.theme.Nova1Color
-import app.bouffetrack.ui.theme.Nova3Color
-import app.bouffetrack.ui.theme.Nova4Color
+import app.bouffetrack.ui.theme.ForestDeep
+import app.bouffetrack.ui.theme.ForestMid
+import app.bouffetrack.ui.theme.Terracotta
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -70,107 +74,86 @@ fun StatsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(
-                text = "Bilan & Qualité",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.selectedDays == 7,
-                    onClick = { viewModel.selectPeriod(7) },
-                    label = { Text("7 jours") }
-                )
-                FilterChip(
-                    selected = state.selectedDays == 30,
-                    onClick = { viewModel.selectPeriod(30) },
-                    label = { Text("30 jours") }
-                )
-            }
-        }
-
-        // Calorie bar chart
-        item {
-            Card(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Évolution des calories (${state.selectedDays}j)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                Text(
+                    text = "Bilan & Qualité",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = state.selectedDays == 7,
+                        onClick = { viewModel.selectPeriod(7) },
+                        label = { Text("7j") }
                     )
-                    Text(
-                        text = "Moyenne : ${state.avgCalories.roundToInt()} kcal / jour actif (objectif ${state.goals.caloriesKcal} kcal)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CalorieTrendChart(
-                        summaries = state.summaries,
-                        goalKcal = state.goals.caloriesKcal,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
+                    FilterChip(
+                        selected = state.selectedDays == 30,
+                        onClick = { viewModel.selectPeriod(30) },
+                        label = { Text("30j") }
                     )
                 }
             }
         }
 
-        // Quality & Macros averages
+        // Botanical Gradient Quality Hero Card
         item {
-            val qualityColor = when {
-                state.avgQualityScore >= 75 -> Nova1Color
-                state.avgQualityScore >= 50 -> Nova3Color
-                else -> Nova4Color
-            }
-            Card(
+            ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(24.dp),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(ForestDeep, ForestMid)))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Qualité moyenne & Macros",
+                        text = "Qualité moyenne (${state.selectedDays} jours)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Score qualité", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "Score qualité",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
                             Text(
                                 text = "${state.avgQualityScore} / 100",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = qualityColor
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFA7F0B5)
                             )
                         }
                         Column {
-                            Text("Ultra-transformés (NOVA 4)", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "Ultra-transformés (NOVA 4)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
                             Text(
                                 text = "${state.avgUltraProcessedPercent}%",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
                             )
                         }
                     }
 
                     Text(
                         text = "Moyennes / jour : P ${state.avgProtein.roundToInt()}g · G ${state.avgCarbs.roundToInt()}g · L ${state.avgFat.roundToInt()}g · Fibres ${state.avgFiber.roundToInt()}g",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.88f)
                     )
 
                     val nutriTotals = NutriScore.entries
@@ -185,7 +168,11 @@ fun StatsScreen(
                             nutriTotals.forEach { (grade, count) ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     NutriScoreBadge(grade)
-                                    Text("×$count", style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        text = "×$count",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White
+                                    )
                                 }
                             }
                         }
@@ -194,11 +181,43 @@ fun StatsScreen(
             }
         }
 
+        // Calorie bar chart
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Évolution des calories (${state.selectedDays}j)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Moyenne : ${state.avgCalories.roundToInt()} kcal / jour actif · objectif ${state.goals.caloriesKcal} kcal",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    CalorieTrendChart(
+                        summaries = state.summaries,
+                        goalKcal = state.goals.caloriesKcal,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                    )
+                }
+            }
+        }
+
         // Simple CSV Export Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
@@ -208,10 +227,10 @@ fun StatsScreen(
                     Text(
                         text = "Export CSV simple",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Exporte ton journal (macros, calories, Nutri-Score, NOVA, source) au format CSV compatible Excel / LibreOffice.",
+                        text = "Exporte ton journal complet (macros, calories, Nutri-Score, NOVA, source) au format CSV compatible Excel et LibreOffice.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -224,7 +243,8 @@ fun StatsScreen(
                                 pendingExportDays = 30
                                 createCsvLauncher.launch("bouffetrack_30j_${LocalDate.now()}.csv")
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
@@ -235,7 +255,8 @@ fun StatsScreen(
                                 pendingExportDays = null
                                 createCsvLauncher.launch("bouffetrack_complet_${LocalDate.now()}.csv")
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
@@ -246,7 +267,8 @@ fun StatsScreen(
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -262,8 +284,8 @@ private fun CalorieTrendChart(
     modifier: Modifier = Modifier
 ) {
     val barColor = MaterialTheme.colorScheme.primary
-    val overColor = MaterialTheme.colorScheme.error
-    val goalLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val overColor = Terracotta
+    val goalLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
     Canvas(modifier = modifier) {
@@ -274,7 +296,7 @@ private fun CalorieTrendChart(
             500.0
         )
         val count = summaries.size
-        val spacing = if (count > 14) 3.dp.toPx() else 8.dp.toPx()
+        val spacing = if (count > 14) 3.dp.toPx() else 10.dp.toPx()
         val barWidth = ((size.width - spacing * (count - 1)) / count).coerceAtLeast(4f)
 
         summaries.forEachIndexed { idx, summary ->
@@ -282,31 +304,29 @@ private fun CalorieTrendChart(
             val heightRatio = (summary.totalCalories / maxVal).toFloat().coerceIn(0f, 1f)
             val barHeight = size.height * heightRatio
 
-            // Background slot
             drawRoundRect(
                 color = trackColor,
                 topLeft = Offset(left, 0f),
                 size = Size(barWidth, size.height),
-                cornerRadius = CornerRadius(6f, 6f)
+                cornerRadius = CornerRadius(10f, 10f)
             )
             if (barHeight > 0f) {
                 drawRoundRect(
                     color = if (summary.totalCalories > goalKcal) overColor else barColor,
                     topLeft = Offset(left, size.height - barHeight),
                     size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(6f, 6f)
+                    cornerRadius = CornerRadius(10f, 10f)
                 )
             }
         }
 
-        // Goal dashed reference line
         val goalY = size.height - (size.height * (goalKcal / maxVal).toFloat().coerceIn(0f, 1f))
         drawLine(
             color = goalLineColor,
             start = Offset(0f, goalY),
             end = Offset(size.width, goalY),
-            strokeWidth = 2f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+            strokeWidth = 2.5f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
         )
     }
 }

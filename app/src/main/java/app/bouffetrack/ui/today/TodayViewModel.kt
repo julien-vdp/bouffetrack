@@ -6,7 +6,9 @@ import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.repository.NutritionRepository
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.MealEntry
+import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,7 +25,8 @@ import javax.inject.Inject
 data class TodayUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val summary: DailySummary = NutritionQualityCalculator.summarize(LocalDate.now().toString(), emptyList()),
-    val goals: DailyGoals = DailyGoals()
+    val goals: DailyGoals = DailyGoals(),
+    val recentDishes: List<DishHistoryItem> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,12 +45,14 @@ class TodayViewModel @Inject constructor(
     val uiState: StateFlow<TodayUiState> = combine(
         selectedDateFlow,
         summaryFlow,
-        preferencesRepository.settingsFlow
-    ) { date, summary, settings ->
+        preferencesRepository.settingsFlow,
+        repository.observeDishHistory()
+    ) { date, summary, settings, history ->
         TodayUiState(
             selectedDate = date,
             summary = summary,
-            goals = settings.goals
+            goals = settings.goals,
+            recentDishes = history.take(6)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -83,6 +88,17 @@ class TodayViewModel @Inject constructor(
                     id = 0,
                     date = selectedDateFlow.value.toString(),
                     timestampMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun quickLogHistoryDish(dish: DishHistoryItem, mealType: MealType) {
+        viewModelScope.launch {
+            repository.addMealEntry(
+                dish.toMealEntry(
+                    date = selectedDateFlow.value.toString(),
+                    mealType = mealType
                 )
             )
         }
