@@ -22,6 +22,12 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries ORDER BY timestampMillis DESC LIMIT 500")
     fun observeRecentEntries(): Flow<List<MealEntryEntity>>
 
+    @Query("SELECT DISTINCT date FROM meal_entries ORDER BY date DESC")
+    fun observeLoggedDates(): Flow<List<String>>
+
+    @Query("SELECT DISTINCT date FROM meal_entries ORDER BY date DESC")
+    suspend fun getLoggedDates(): List<String>
+
     @Query("SELECT * FROM meal_entries ORDER BY date ASC, timestampMillis ASC")
     suspend fun getAllEntries(): List<MealEntryEntity>
 

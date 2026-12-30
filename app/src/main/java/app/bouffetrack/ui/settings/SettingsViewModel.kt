@@ -83,6 +83,17 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setCoachFlirtyMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCoachFlirtyMode(enabled)
+            _savedFeedback.value = if (enabled) {
+                "Personnalité Coach Karim (taquin & charmeur) activée 🔥"
+            } else {
+                "Mode Coach neutre activé."
+            }
+        }
+    }
+
     fun saveGoals(goals: DailyGoals) {
         viewModelScope.launch {
             preferencesRepository.updateGoals(goals)

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bouffetrack</string>
+    <string name="widget_coach_label">Coach Karim (1×1)</string>
+    <string name="widget_coach_desc">Ton coach repas gamifié : série en cours et accès 1 tap</string>
 </resources>

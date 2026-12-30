@@ -1,5 +1,6 @@
 package app.bouffetrack.data.repository
 
+import android.content.Context
 import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.CiqualAssetLoader
 import app.bouffetrack.data.local.UserPreferencesRepository
@@ -16,6 +17,10 @@ import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.NovaGroup
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.NutritionQualityCalculator
+import app.bouffetrack.domain.util.StreakCalculator
+import app.bouffetrack.domain.util.StreakStats
+import app.bouffetrack.widget.CoachWidgetProvider
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -25,6 +30,7 @@ import javax.inject.Singleton
 
 @Singleton
 class NutritionRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val foodItemDao: FoodItemDao,
     private val mealEntryDao: MealEntryDao,
     private val ciqualAssetLoader: CiqualAssetLoader,
@@ -32,6 +38,10 @@ class NutritionRepository @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val healthConnectManager: HealthConnectManager
 ) {
+    fun observeStreakStats(): Flow<StreakStats> =
+        mealEntryDao.observeLoggedDates().map { dates ->
+            StreakCalculator.compute(dates)
+        }
     suspend fun ensureCiqualSeeded() {
         ciqualAssetLoader.seedIfEmpty()
     }
@@ -135,6 +145,7 @@ class NutritionRepository @Inject constructor(
         if (preferencesRepository.getSettings().syncNutritionToHealthConnect) {
             healthConnectManager.writeMealEntry(entry)
         }
+        CoachWidgetProvider.requestUpdate(context)
         return id
     }
 
@@ -143,10 +154,13 @@ class NutritionRepository @Inject constructor(
         if (preferencesRepository.getSettings().syncNutritionToHealthConnect) {
             entries.forEach { healthConnectManager.writeMealEntry(it) }
         }
+        CoachWidgetProvider.requestUpdate(context)
     }
 
-    suspend fun deleteMealEntry(id: Long) =
+    suspend fun deleteMealEntry(id: Long) {
         mealEntryDao.deleteById(id)
+        CoachWidgetProvider.requestUpdate(context)
+    }
 
     suspend fun getEntriesForExport(daysBack: Int?): List<MealEntry> {
         val entities = if (daysBack == null) {

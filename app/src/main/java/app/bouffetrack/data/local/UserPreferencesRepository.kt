@@ -24,7 +24,8 @@ data class UserSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val githubRepo: String = BuildConfig.DEFAULT_GITHUB_REPO,
-    val syncNutritionToHealthConnect: Boolean = false
+    val syncNutritionToHealthConnect: Boolean = false,
+    val coachFlirtyMode: Boolean = true
 ) {
     companion object {
         const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
@@ -45,6 +46,7 @@ class UserPreferencesRepository @Inject constructor(
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val SYNC_HEALTH_CONNECT = booleanPreferencesKey("sync_health_connect")
+        val COACH_FLIRTY_MODE = booleanPreferencesKey("coach_flirty_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -59,7 +61,8 @@ class UserPreferencesRepository @Inject constructor(
             geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
             geminiModel = prefs[Keys.GEMINI_MODEL] ?: UserSettings.DEFAULT_GEMINI_MODEL,
             githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO,
-            syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false
+            syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false,
+            coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true
         )
     }
 
@@ -91,6 +94,12 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setSyncNutritionToHealthConnect(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.SYNC_HEALTH_CONNECT] = enabled
+        }
+    }
+
+    suspend fun setCoachFlirtyMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COACH_FLIRTY_MODE] = enabled
         }
     }
 }

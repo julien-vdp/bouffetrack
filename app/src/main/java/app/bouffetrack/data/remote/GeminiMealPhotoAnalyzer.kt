@@ -75,7 +75,7 @@ class GeminiMealPhotoAnalyzer @Inject constructor(
         val model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
 
-        val requestPayload = buildRequestJson(base64Image, userHint)
+        val requestPayload = buildRequestJson(base64Image, userHint, settings.coachFlirtyMode)
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
 
         val response = httpClient.post(url) {
@@ -94,18 +94,27 @@ class GeminiMealPhotoAnalyzer @Inject constructor(
         parseGeminiResponse(rawBody, json)
     }
 
-    private fun buildRequestJson(base64Image: String, userHint: String): JsonObject {
+    private fun buildRequestJson(
+        base64Image: String,
+        userHint: String,
+        flirtyCoachTone: Boolean
+    ): JsonObject {
         val hintClause = if (userHint.isNotBlank()) {
             "\nIndication supplémentaire de l'utilisateur : $userHint"
         } else {
             ""
+        }
+        val summaryTone = if (flirtyCoachTone) {
+            "Rédige qualitySummary dans la peau de Karim, un coach fitness gay, chaleureux, un peu lascar et taquin/charmeur qui tutoie l'utilisateur (1 à 2 phrases max, drôle, respectueux et pertinent sur l'équilibre du plat)."
+        } else {
+            "Donne un court résumé qualitatif en français dans qualitySummary (1 à 2 phrases max, bienveillant et factuel)."
         }
         val prompt = """
             Tu es un diététicien-nutritionniste expert. Analyse cette photo de repas.
             Identifie chaque aliment ou composant visible de l'assiette en français (ex: "Filet de poulet grillé", "Riz basmati cuit", "Brocolis vapeur", "Sauce vinaigrette").
             Estime pour chaque élément la quantité réaliste en grammes et les valeurs nutritionnelles totales pour cette portion (caloriesKcal, proteinGrams, carbsGrams, sugarsGrams, fatGrams, saturatedFatGrams, fiberGrams, saltGrams).
             Estime également le Nutri-Score probable ("A", "B", "C", "D", "E") et le groupe NOVA probable (1=brut, 2=ingrédient culinaire, 3=transformé, 4=ultra-transformé).
-            Donne un court résumé qualitatif en français dans qualitySummary (1 à 2 phrases max, bienveillant et factuel).$hintClause
+            $summaryTone$hintClause
         """.trimIndent()
 
         return buildJsonObject {
