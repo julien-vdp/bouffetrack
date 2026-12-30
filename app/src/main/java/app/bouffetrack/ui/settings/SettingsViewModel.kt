@@ -2,11 +2,13 @@ package app.bouffetrack.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.UserSettings
 import app.bouffetrack.data.remote.GitHubUpdateChecker
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.GitHubReleaseInfo
+import app.bouffetrack.domain.model.HealthConnectStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,10 +25,17 @@ sealed interface UpdateCheckState {
     data class Error(val message: String) : UpdateCheckState
 }
 
+data class HealthConnectUiStatus(
+    val availability: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
+    val hasReadAccess: Boolean = false,
+    val hasWriteNutritionAccess: Boolean = false
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
-    private val updateChecker: GitHubUpdateChecker
+    private val updateChecker: GitHubUpdateChecker,
+    private val healthConnectManager: HealthConnectManager
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = preferencesRepository.settingsFlow.stateIn(
@@ -35,11 +44,44 @@ class SettingsViewModel @Inject constructor(
         initialValue = UserSettings()
     )
 
+    private val _healthStatus = MutableStateFlow(HealthConnectUiStatus())
+    val healthStatus: StateFlow<HealthConnectUiStatus> = _healthStatus.asStateFlow()
+
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
     private val _savedFeedback = MutableStateFlow<String?>(null)
     val savedFeedback: StateFlow<String?> = _savedFeedback.asStateFlow()
+
+    init {
+        refreshHealthConnectStatus()
+    }
+
+    fun refreshHealthConnectStatus() {
+        viewModelScope.launch {
+            val availability = healthConnectManager.getAvailability()
+            if (availability != HealthConnectStatus.AVAILABLE) {
+                _healthStatus.value = HealthConnectUiStatus(availability = availability)
+            } else {
+                _healthStatus.value = HealthConnectUiStatus(
+                    availability = availability,
+                    hasReadAccess = healthConnectManager.hasReadPermissions(),
+                    hasWriteNutritionAccess = healthConnectManager.hasWriteNutritionPermission()
+                )
+            }
+        }
+    }
+
+    fun setSyncNutritionToHealthConnect(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setSyncNutritionToHealthConnect(enabled)
+            _savedFeedback.value = if (enabled) {
+                "Synchronisation des repas vers Health Connect activée."
+            } else {
+                "Synchronisation des repas vers Health Connect désactivée."
+            }
+        }
+    }
 
     fun saveGoals(goals: DailyGoals) {
         viewModelScope.launch {

@@ -1,5 +1,6 @@
 package app.bouffetrack.ui.today
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,12 +30,18 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DinnerDining
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +65,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.R
+import app.bouffetrack.data.health.HealthConnectManager
+import app.bouffetrack.domain.model.DailyHealthMetrics
+import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.MealEntry
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.ui.components.AddDishModalSheet
@@ -93,6 +105,16 @@ fun TodayScreen(
     val isToday = state.selectedDate == LocalDate.now()
     val defaultMeal = defaultMealForCurrentHour()
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
+
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.refreshHealthMetrics()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshHealthMetrics()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -273,6 +295,25 @@ fun TodayScreen(
                 }
             }
 
+            // Google Health (Health Connect) compact activity & weight card
+            if (state.healthStatus == HealthConnectStatus.AVAILABLE) {
+                item {
+                    if (state.healthConnected && state.healthMetrics != null) {
+                        HealthConnectDailyCard(
+                            metrics = state.healthMetrics!!,
+                            consumedCalories = state.summary.totalCalories,
+                            onRefresh = viewModel::refreshHealthMetrics
+                        )
+                    } else if (!state.healthConnected) {
+                        HealthConnectConnectBanner(
+                            onConnectClick = {
+                                healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
+                            }
+                        )
+                    }
+                }
+            }
+
             // 3 Illustrated Quick-Action Cards (Photo IA / Scanner / Saisir)
             item {
                 Row(
@@ -344,6 +385,178 @@ fun TodayScreen(
             },
             onOpenFullHistory = onOpenHistoryTab
         )
+    }
+}
+
+@Composable
+private fun HealthConnectConnectBanner(onConnectClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Terracotta.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Favorite,
+                    contentDescription = null,
+                    tint = Terracotta,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Google Health (Health Connect)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Remonte tes pas, calories actives et poids.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FilledTonalButton(
+                onClick = onConnectClick,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text("Connecter", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthConnectDailyCard(
+    metrics: DailyHealthMetrics,
+    consumedCalories: Double,
+    onRefresh: () -> Unit
+) {
+    val activeBurned = metrics.activeCaloriesBurned.roundToInt()
+    val netBalance = (consumedCalories - metrics.activeCaloriesBurned).roundToInt()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = Terracotta,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Google Health · Activité",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = "Actualiser Health Connect",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HealthMetricPill(
+                    icon = Icons.Default.DirectionsWalk,
+                    label = "Pas",
+                    value = "%,d".format(Locale.FRANCE, metrics.steps),
+                    tint = SageGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                HealthMetricPill(
+                    icon = Icons.Default.LocalFireDepartment,
+                    label = "Actives",
+                    value = "$activeBurned kcal",
+                    tint = Terracotta,
+                    modifier = Modifier.weight(1f)
+                )
+                HealthMetricPill(
+                    icon = Icons.Default.MonitorWeight,
+                    label = "Poids",
+                    value = metrics.latestWeightKg?.let { "%.1f kg".format(Locale.FRANCE, it) } ?: "—",
+                    tint = SlateBlue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (activeBurned > 0) {
+                Text(
+                    text = "Solde net (apports − actives) : $netBalance kcal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthMetricPill(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = tint.copy(alpha = 0.10f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

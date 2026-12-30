@@ -3,6 +3,7 @@ package app.bouffetrack.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -22,7 +23,8 @@ data class UserSettings(
     val goals: DailyGoals = DailyGoals(),
     val geminiApiKey: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
-    val githubRepo: String = BuildConfig.DEFAULT_GITHUB_REPO
+    val githubRepo: String = BuildConfig.DEFAULT_GITHUB_REPO,
+    val syncNutritionToHealthConnect: Boolean = false
 ) {
     companion object {
         const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
@@ -42,6 +44,7 @@ class UserPreferencesRepository @Inject constructor(
         val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val SYNC_HEALTH_CONNECT = booleanPreferencesKey("sync_health_connect")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -55,7 +58,8 @@ class UserPreferencesRepository @Inject constructor(
             ),
             geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
             geminiModel = prefs[Keys.GEMINI_MODEL] ?: UserSettings.DEFAULT_GEMINI_MODEL,
-            githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO
+            githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO,
+            syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false
         )
     }
 
@@ -81,6 +85,12 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun updateGithubRepo(repo: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.GITHUB_REPO] = repo.trim().removePrefix("https://github.com/").removeSuffix("/")
+        }
+    }
+
+    suspend fun setSyncNutritionToHealthConnect(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SYNC_HEALTH_CONNECT] = enabled
         }
     }
 }

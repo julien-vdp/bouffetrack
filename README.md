@@ -17,6 +17,7 @@ Application Android moderne de suivi alimentaire global (**calories, macronutrim
 - **Reconnaissance de plats par Photo IA** : prends une photo (ou choisis dans ta galerie), **Gemini 2.5 Flash** décompose l'assiette en aliments avec poids, macros, Nutri-Score et NOVA estimés, modifiables en un tap avant validation.
 - **Recherche locale hors-ligne** : table d'aliments bruts français issue d'**ANSES Ciqual** pré-chargée + favoris + recherche Open Food Facts en ligne + saisie manuelle.
 - **Bilan & tendances (7j / 30j)** : graphique d'évolution calorique, moyennes macros et qualité.
+- **Google Health (Health Connect)** : remontée automatique des **pas**, **calories actives brûlées**, **dernier poids** (et variation sur 7j/30j) + synchronisation optionnelle des repas vers Health Connect.
 - **Export CSV simple** : export compatible Excel / LibreOffice (UTF-8 BOM, séparateur `;`) via le sélecteur de fichiers Android.
 - **Mises à jour via GitHub Releases** : vérification intégrée dans les réglages (et compatible **Obtainium**).
 

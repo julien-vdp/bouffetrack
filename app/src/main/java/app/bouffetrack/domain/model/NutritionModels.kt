@@ -243,6 +243,30 @@ data class DishHistoryItem(
     }
 }
 
+enum class HealthConnectStatus {
+    AVAILABLE,
+    INSTALL_REQUIRED,
+    UNAVAILABLE
+}
+
+data class DailyHealthMetrics(
+    val date: String,
+    val steps: Long = 0L,
+    val activeCaloriesBurned: Double = 0.0,
+    val totalCaloriesBurned: Double = 0.0,
+    val latestWeightKg: Double? = null,
+    val latestWeightDate: String? = null
+)
+
+data class PeriodHealthSummary(
+    val days: Int,
+    val totalSteps: Long = 0L,
+    val avgDailySteps: Long = 0L,
+    val avgActiveCaloriesBurned: Double = 0.0,
+    val latestWeightKg: Double? = null,
+    val weightDeltaKg: Double? = null
+)
+
 data class GitHubReleaseInfo(
     val tagName: String,
     val title: String,

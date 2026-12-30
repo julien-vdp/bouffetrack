@@ -1,5 +1,6 @@
 package app.bouffetrack.data.repository
 
+import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.CiqualAssetLoader
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.local.dao.FoodItemDao
@@ -28,7 +29,8 @@ class NutritionRepository @Inject constructor(
     private val mealEntryDao: MealEntryDao,
     private val ciqualAssetLoader: CiqualAssetLoader,
     private val openFoodFactsClient: OpenFoodFactsClient,
-    private val preferencesRepository: UserPreferencesRepository
+    private val preferencesRepository: UserPreferencesRepository,
+    private val healthConnectManager: HealthConnectManager
 ) {
     suspend fun ensureCiqualSeeded() {
         ciqualAssetLoader.seedIfEmpty()
@@ -128,11 +130,20 @@ class NutritionRepository @Inject constructor(
     suspend fun toggleFavorite(id: Long, favorite: Boolean) =
         foodItemDao.setFavorite(id, favorite)
 
-    suspend fun addMealEntry(entry: MealEntry): Long =
-        mealEntryDao.insert(MealEntryEntity.fromDomain(entry))
+    suspend fun addMealEntry(entry: MealEntry): Long {
+        val id = mealEntryDao.insert(MealEntryEntity.fromDomain(entry))
+        if (preferencesRepository.getSettings().syncNutritionToHealthConnect) {
+            healthConnectManager.writeMealEntry(entry)
+        }
+        return id
+    }
 
-    suspend fun addMealEntries(entries: List<MealEntry>) =
+    suspend fun addMealEntries(entries: List<MealEntry>) {
         mealEntryDao.insertAll(entries.map { MealEntryEntity.fromDomain(it) })
+        if (preferencesRepository.getSettings().syncNutritionToHealthConnect) {
+            entries.forEach { healthConnectManager.writeMealEntry(it) }
+        }
+    }
 
     suspend fun deleteMealEntry(id: Long) =
         mealEntryDao.deleteById(id)

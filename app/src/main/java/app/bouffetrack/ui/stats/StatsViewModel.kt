@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.bouffetrack.data.export.CsvExporter
+import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.repository.NutritionRepository
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.PeriodHealthSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,8 @@ import javax.inject.Inject
 data class StatsUiState(
     val selectedDays: Int = 7,
     val summaries: List<DailySummary> = emptyList(),
-    val goals: DailyGoals = DailyGoals()
+    val goals: DailyGoals = DailyGoals(),
+    val healthSummary: PeriodHealthSummary? = null
 ) {
     val activeDays: List<DailySummary>
         get() = summaries.filter { it.entries.isNotEmpty() }
@@ -59,23 +62,31 @@ data class StatsUiState(
 class StatsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: NutritionRepository,
+    private val healthConnectManager: HealthConnectManager,
     preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
     private val selectedDaysFlow = MutableStateFlow(7)
+    private val healthSummaryFlow = MutableStateFlow<PeriodHealthSummary?>(null)
 
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
 
+    init {
+        refreshHealthSummary()
+    }
+
     val uiState: StateFlow<StatsUiState> = combine(
         selectedDaysFlow,
         selectedDaysFlow.flatMapLatest { days -> repository.observeSummariesForLastDays(days) },
-        preferencesRepository.settingsFlow
-    ) { days, summaries, settings ->
+        preferencesRepository.settingsFlow,
+        healthSummaryFlow
+    ) { days, summaries, settings, health ->
         StatsUiState(
             selectedDays = days,
             summaries = summaries,
-            goals = settings.goals
+            goals = settings.goals,
+            healthSummary = health
         )
     }.stateIn(
         scope = viewModelScope,
@@ -85,6 +96,13 @@ class StatsViewModel @Inject constructor(
 
     fun selectPeriod(days: Int) {
         selectedDaysFlow.value = days
+        refreshHealthSummary()
+    }
+
+    fun refreshHealthSummary() {
+        viewModelScope.launch {
+            healthSummaryFlow.value = healthConnectManager.readPeriodSummary(selectedDaysFlow.value)
+        }
     }
 
     fun exportCsvToUri(uri: Uri, daysBack: Int?) {

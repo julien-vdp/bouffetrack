@@ -2,6 +2,7 @@ package app.bouffetrack.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -28,6 +30,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -42,10 +47,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.BuildConfig
+import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.domain.model.DailyGoals
+import app.bouffetrack.domain.model.HealthConnectStatus
+import app.bouffetrack.ui.theme.Nova1Color
+import app.bouffetrack.ui.theme.Terracotta
 
 @Composable
 fun SettingsScreen(
@@ -53,8 +63,15 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val healthStatus by viewModel.healthStatus.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val feedback by viewModel.savedFeedback.collectAsStateWithLifecycle()
+
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.refreshHealthConnectStatus()
+    }
 
     var calories by remember(settings.goals) { mutableStateOf(settings.goals.caloriesKcal.toString()) }
     var protein by remember(settings.goals) { mutableStateOf(settings.goals.proteinGrams.toString()) }
@@ -67,6 +84,10 @@ fun SettingsScreen(
     var showApiKey by remember { mutableStateOf(false) }
 
     var githubRepo by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshHealthConnectStatus()
+    }
 
     LaunchedEffect(feedback) {
         if (feedback != null) {
@@ -84,15 +105,148 @@ fun SettingsScreen(
             Text(
                 text = "Réglages",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
             feedback?.let {
                 Text(
                     text = it,
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+            }
+        }
+
+        // Google Health (Health Connect)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null, tint = Terracotta)
+                            Text(
+                                text = "Google Health (Health Connect)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val statusLabel = when {
+                            healthStatus.availability == HealthConnectStatus.UNAVAILABLE -> "Indisponible"
+                            healthStatus.availability == HealthConnectStatus.INSTALL_REQUIRED -> "À installer"
+                            healthStatus.hasReadAccess -> "Connecté"
+                            else -> "Non connecté"
+                        }
+                        val badgeColor = if (healthStatus.hasReadAccess) Nova1Color else Terracotta
+                        Surface(
+                            color = badgeColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Remonte automatiquement tes pas, calories actives brûlées et ton poids depuis Google Fit, montre connectée ou balance via Health Connect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    when (healthStatus.availability) {
+                        HealthConnectStatus.AVAILABLE -> {
+                            Button(
+                                onClick = {
+                                    healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    if (healthStatus.hasReadAccess) "Gérer les autorisations Health Connect"
+                                    else "Connecter Google Health"
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Envoyer mes repas vers Health Connect",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Partage calories et macros avec tes autres applis santé.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.syncNutritionToHealthConnect,
+                                    onCheckedChange = { enabled ->
+                                        viewModel.setSyncNutritionToHealthConnect(enabled)
+                                        if (enabled && !healthStatus.hasWriteNutritionAccess) {
+                                            healthPermissionLauncher.launch(HealthConnectManager.ALL_PERMISSIONS)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        HealthConnectStatus.INSTALL_REQUIRED -> {
+                            OutlinedButton(
+                                onClick = {
+                                    val uri = Uri.parse(
+                                        "market://details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}"
+                                    )
+                                    val intent = Intent(Intent.ACTION_VIEW, uri)
+                                    runCatching { context.startActivity(intent) }.onFailure {
+                                        context.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse("https://play.google.com/store/apps/details?id=${HealthConnectManager.PROVIDER_PACKAGE_NAME}")
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Installer Health Connect sur le Play Store")
+                            }
+                        }
+
+                        HealthConnectStatus.UNAVAILABLE -> {
+                            Text(
+                                text = "Health Connect n'est pas supporté sur cette version d'Android.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -100,7 +254,7 @@ fun SettingsScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
@@ -110,7 +264,7 @@ fun SettingsScreen(
                     Text(
                         text = "Objectifs journaliers",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     OutlinedTextField(
                         value = calories,
@@ -168,7 +322,8 @@ fun SettingsScreen(
                                 )
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Enregistrer les objectifs")
                     }
@@ -180,7 +335,7 @@ fun SettingsScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
@@ -190,7 +345,7 @@ fun SettingsScreen(
                     Text(
                         text = "IA Photo de plat (Gemini gratuit)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Crée une clé API gratuite sur Google AI Studio (aistudio.google.com) sans carte bancaire. Elle reste stockée uniquement sur ton téléphone.",
@@ -229,13 +384,15 @@ fun SettingsScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
                                 context.startActivity(intent)
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Obtenir une clé")
                         }
                         Button(
                             onClick = { viewModel.saveGeminiConfig(geminiKey, geminiModel) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Enregistrer")
                         }
@@ -248,7 +405,7 @@ fun SettingsScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
@@ -258,7 +415,7 @@ fun SettingsScreen(
                     Text(
                         text = "Mises à jour APK via GitHub",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Version installée : v${BuildConfig.VERSION_NAME}",
@@ -269,14 +426,15 @@ fun SettingsScreen(
                         value = githubRepo,
                         onValueChange = { githubRepo = it },
                         label = { Text("Dépôt GitHub (utilisateur/depot)") },
-                        placeholder = { Text("ex: monpseudo/bouffetrack") },
+                        placeholder = { Text("ex: julien-vdp/bouffetrack") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Button(
                         onClick = { viewModel.saveGithubRepoAndCheck(githubRepo) },
                         enabled = updateState !is UpdateCheckState.Checking && githubRepo.contains("/"),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         if (updateState is UpdateCheckState.Checking) {
                             CircularProgressIndicator(
@@ -307,7 +465,8 @@ fun SettingsScreen(
                                         val url = rel.apkDownloadUrl ?: rel.htmlUrl
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
                                 ) {
                                     Text("Télécharger l'APK (${rel.tagName})")
                                 }

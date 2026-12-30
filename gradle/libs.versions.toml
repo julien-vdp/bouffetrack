@@ -17,6 +17,7 @@ kotlinxCoroutines = "1.10.2"
 camerax = "1.4.2"
 mlkitBarcode = "17.3.0"
 coil = "3.2.0"
+healthConnect = "1.1.0"
 junit = "4.13.2"
 
 [libraries]
@@ -62,6 +63,8 @@ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning"
 
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+
+androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
