@@ -123,6 +123,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
 
     implementation(libs.androidx.health.connect)
+    implementation(libs.guava)
 
     testImplementation(libs.junit)
 }

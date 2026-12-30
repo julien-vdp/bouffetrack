@@ -18,6 +18,7 @@ camerax = "1.4.2"
 mlkitBarcode = "17.3.0"
 coil = "3.2.0"
 healthConnect = "1.1.0"
+guava = "33.3.1-android"
 junit = "4.13.2"
 
 [libraries]
@@ -65,6 +66,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 
 androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
