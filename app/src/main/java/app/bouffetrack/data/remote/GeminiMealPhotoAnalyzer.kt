@@ -72,7 +72,7 @@ class GeminiMealPhotoAnalyzer @Inject constructor(
         require(apiKey.isNotBlank()) {
             "Clé API Gemini manquante. Ajoute ta clé gratuite Google AI Studio dans Réglages."
         }
-        val model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
         val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
 
         val requestPayload = buildRequestJson(base64Image, userHint, settings.coachFlirtyMode)

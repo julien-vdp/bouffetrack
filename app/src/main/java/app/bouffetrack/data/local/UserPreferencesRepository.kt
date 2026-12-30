@@ -28,7 +28,7 @@ data class UserSettings(
     val coachFlirtyMode: Boolean = true
 ) {
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
     }
 }
 
@@ -59,7 +59,8 @@ class UserPreferencesRepository @Inject constructor(
                 fiberGrams = prefs[Keys.FIBER] ?: 30
             ),
             geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
-            geminiModel = prefs[Keys.GEMINI_MODEL] ?: UserSettings.DEFAULT_GEMINI_MODEL,
+            geminiModel = (prefs[Keys.GEMINI_MODEL] ?: UserSettings.DEFAULT_GEMINI_MODEL)
+                .let { if (it == "gemini-2.5-flash") UserSettings.DEFAULT_GEMINI_MODEL else it },
             githubRepo = prefs[Keys.GITHUB_REPO] ?: BuildConfig.DEFAULT_GITHUB_REPO,
             syncNutritionToHealthConnect = prefs[Keys.SYNC_HEALTH_CONNECT] ?: false,
             coachFlirtyMode = prefs[Keys.COACH_FLIRTY_MODE] ?: true

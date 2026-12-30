@@ -66,7 +66,7 @@ class GeminiCoachAdvisor @Inject constructor(
         require(apiKey.isNotBlank()) {
             "Ajoute ta clé gratuite Google AI Studio dans Réglages pour recevoir les conseils IA de Karim !"
         }
-        val model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
+        val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
 
         val mealsList = if (summary.entries.isEmpty()) {
             "Aucun repas enregistré pour l'instant aujourd'hui."
