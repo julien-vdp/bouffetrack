@@ -9,6 +9,7 @@ import app.bouffetrack.data.remote.GitHubUpdateChecker
 import app.bouffetrack.data.remote.MealSuggestionsResult
 import app.bouffetrack.data.remote.SuggestedMealOption
 import app.bouffetrack.data.repository.NutritionRepository
+import app.bouffetrack.data.repository.SelectedDateHolder
 import app.bouffetrack.data.update.ApkDownloadState
 import app.bouffetrack.data.update.ApkInAppUpdater
 import app.bouffetrack.domain.model.AiMealAnalysis
@@ -29,6 +30,7 @@ import app.bouffetrack.domain.model.SavedMeal
 import app.bouffetrack.domain.model.SavedMealItem
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardsState
+import app.bouffetrack.domain.util.CoachTemporalContextBuilder
 import app.bouffetrack.domain.util.CoachUnlockSystem
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class CoachUiState(
@@ -78,6 +81,7 @@ data class TodayUiState(
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val repository: NutritionRepository,
+    private val selectedDateHolder: SelectedDateHolder,
     private val healthConnectManager: HealthConnectManager,
     private val coachAdvisor: GeminiCoachAdvisor,
     private val updateChecker: GitHubUpdateChecker,
@@ -85,7 +89,7 @@ class TodayViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
-    private val selectedDateFlow = MutableStateFlow(LocalDate.now())
+    private val selectedDateFlow = selectedDateHolder.selectedDate
     private val healthStatusFlow = MutableStateFlow(healthConnectManager.getAvailability())
     private val healthConnectedFlow = MutableStateFlow(false)
     private val healthMetricsFlow = MutableStateFlow<DailyHealthMetrics?>(null)
@@ -180,11 +184,17 @@ class TodayViewModel @Inject constructor(
         availableUpdateFlow,
         apkUpdater.state
     ) { main, health, coachAi, update, dlState ->
+        val temporal = CoachTemporalContextBuilder.build(
+            summary = main.summary,
+            nowDate = LocalDate.now(),
+            nowTime = LocalTime.now()
+        )
         val tip = StreakCalculator.buildDailyCoachTip(
             summary = main.summary,
             goals = main.goals,
             streak = main.streak,
-            flirtyPersona = main.flirtyMode
+            flirtyPersona = main.flirtyMode,
+            temporal = temporal
         )
         val rewards = CoachUnlockSystem.evaluate(
             summary = main.summary,
@@ -311,24 +321,21 @@ class TodayViewModel @Inject constructor(
     }
 
     fun previousDay() {
-        selectedDateFlow.value = selectedDateFlow.value.minusDays(1)
+        selectedDateHolder.previousDay()
         coachAiFeedbackFlow.value = null
         coachAiErrorFlow.value = null
         refreshHealthMetrics()
     }
 
     fun nextDay() {
-        val next = selectedDateFlow.value.plusDays(1)
-        if (!next.isAfter(LocalDate.now())) {
-            selectedDateFlow.value = next
-            coachAiFeedbackFlow.value = null
-            coachAiErrorFlow.value = null
-            refreshHealthMetrics()
-        }
+        selectedDateHolder.nextDay()
+        coachAiFeedbackFlow.value = null
+        coachAiErrorFlow.value = null
+        refreshHealthMetrics()
     }
 
     fun selectToday() {
-        selectedDateFlow.value = LocalDate.now()
+        selectedDateHolder.selectToday()
         coachAiFeedbackFlow.value = null
         coachAiErrorFlow.value = null
         refreshHealthMetrics()
@@ -468,6 +475,11 @@ class TodayViewModel @Inject constructor(
     fun generateMealSuggestions(mealType: MealType) {
         if (_suggestionsLoading.value) return
         val snapshot = uiState.value
+        val temporal = CoachTemporalContextBuilder.build(
+            summary = snapshot.summary,
+            nowDate = LocalDate.now(),
+            nowTime = LocalTime.now()
+        )
         viewModelScope.launch {
             _suggestionsLoading.value = true
             _suggestionsError.value = null
@@ -475,7 +487,9 @@ class TodayViewModel @Inject constructor(
                 summary = snapshot.summary,
                 goals = snapshot.goals,
                 mealLabelFr = mealType.labelFr,
-                latestBp = snapshot.latestBpLog
+                latestBp = snapshot.latestBpLog,
+                targetMealType = mealType,
+                temporal = temporal
             ).onSuccess { res ->
                 _suggestionsResult.value = res
             }.onFailure { err ->

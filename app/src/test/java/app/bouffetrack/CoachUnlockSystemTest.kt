@@ -63,7 +63,7 @@ class CoachUnlockSystemTest {
     }
 
     @Test
-    fun persistedUnlockRemainsUnlockedNextMorning() {
+    fun persistedUnlockRemainsInCollectionWhileDailyChallengeResets() {
         val goals = DailyGoals()
         val emptySummary = NutritionQualityCalculator.summarize("2026-12-31", emptyList(), goals)
         val nextDay = CoachUnlockSystem.evaluate(
@@ -75,7 +75,71 @@ class CoachUnlockSystemTest {
             aiPhotoDishesCount = 0,
             persistedUnlockedKeys = setOf(CoachRewardId.SHOWER.storageKey)
         )
+        // Permanent collection retains SHOWER
         assertTrue(nextDay.isUnlocked(CoachRewardId.SHOWER))
         assertFalse(CoachRewardId.SHOWER in nextDay.newlyUnlocked)
+        // Daily challenge resets fresh on the new empty day
+        assertFalse(nextDay.isUnlockedForDay(CoachRewardId.SHOWER))
+        assertTrue(nextDay.dayUnlockedCount == 0)
+    }
+
+    @Test
+    fun loggingTwoMealsUnlocksKitchenAndThreeControlledMealsUnlocksRunningVideo() {
+        val goals = DailyGoals(caloriesKcal = 2100, proteinGrams = 120)
+        val entries = listOf(
+            MealEntry(
+                date = "2026-12-31",
+                timestampMillis = 1L,
+                mealType = MealType.BREAKFAST,
+                foodName = "Porridge protéiné",
+                source = FoodSource.MANUAL,
+                quantityGrams = 250.0,
+                caloriesKcal = 420.0,
+                proteinGrams = 28.0,
+                carbsGrams = 48.0,
+                fatGrams = 10.0,
+                fiberGrams = 8.0
+            ),
+            MealEntry(
+                date = "2026-12-31",
+                timestampMillis = 2L,
+                mealType = MealType.LUNCH,
+                foodName = "Saumon riz brocolis",
+                source = FoodSource.MANUAL,
+                quantityGrams = 400.0,
+                caloriesKcal = 680.0,
+                proteinGrams = 44.0,
+                carbsGrams = 62.0,
+                fatGrams = 22.0,
+                fiberGrams = 9.0
+            ),
+            MealEntry(
+                date = "2026-12-31",
+                timestampMillis = 3L,
+                mealType = MealType.DINNER,
+                foodName = "Poulet lentilles",
+                source = FoodSource.MANUAL,
+                quantityGrams = 380.0,
+                caloriesKcal = 620.0,
+                proteinGrams = 50.0,
+                carbsGrams = 58.0,
+                fatGrams = 14.0,
+                fiberGrams = 11.0
+            )
+        )
+        val summary = NutritionQualityCalculator.summarize("2026-12-31", entries, goals)
+        val result = CoachUnlockSystem.evaluate(
+            summary = summary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 1, totalLoggedDays = 1),
+            healthMetrics = null,
+            savedMealsCount = 0,
+            aiPhotoDishesCount = 0,
+            persistedUnlockedKeys = emptySet()
+        )
+        assertTrue(result.isUnlockedForDay(CoachRewardId.KITCHEN_APRON))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.SHOWER))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.RUNNING_SWEAT))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.GYM_SHIRTLESS))
     }
 }

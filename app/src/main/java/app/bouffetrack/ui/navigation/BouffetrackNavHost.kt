@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Settings
@@ -63,6 +65,7 @@ import androidx.navigation.navArgument
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.ui.add.AddFoodScreen
 import app.bouffetrack.ui.coach.CoachChatScreen
+import app.bouffetrack.ui.coach.CoachHubScreen
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.history.HistoryScreen
 import app.bouffetrack.ui.photo.PhotoAnalysisScreen
@@ -80,6 +83,7 @@ private enum class TopTab(
     val unselectedIcon: ImageVector
 ) {
     TODAY("today", "Journal", Icons.Filled.Restaurant, Icons.Outlined.Restaurant),
+    COACH("coach_hub", "Coach", Icons.Filled.FitnessCenter, Icons.Outlined.FitnessCenter),
     HISTORY("history", "Plats", Icons.Filled.History, Icons.Outlined.History),
     STATS("stats", "Bilan", Icons.Filled.BarChart, Icons.Outlined.BarChart),
     SETTINGS("settings", "Réglages", Icons.Filled.Settings, Icons.Outlined.Settings)
@@ -162,8 +166,15 @@ fun BouffetrackAppRoot(
                         navController.navigate("photo/$date/${meal.name}")
                     },
                     onOpenHistoryTab = { switchToTab(TopTab.HISTORY) },
-                    onOpenCoachChat = { navController.navigate("coach") },
+                    onOpenCoachTab = { switchToTab(TopTab.COACH) },
                     openHealthLogSignal = openHealthLogSignal
+                )
+            }
+
+            composable(TopTab.COACH.route) {
+                CoachHubScreen(
+                    onOpenCoachChat = { navController.navigate("coach") },
+                    onOpenSettings = { switchToTab(TopTab.SETTINGS) }
                 )
             }
 
@@ -256,14 +267,14 @@ fun BouffetrackAppRoot(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(62.dp),
+                        .height(60.dp),
                     shape = RoundedCornerShape(32.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 8.dp,
@@ -276,7 +287,7 @@ fun BouffetrackAppRoot(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -294,7 +305,7 @@ fun BouffetrackAppRoot(
                 // Detached Expressive Squircle '+' Primary Action Button
                 Surface(
                     onClick = { showGlobalAddSheet = true },
-                    modifier = Modifier.size(62.dp),
+                    modifier = Modifier.size(60.dp),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -304,7 +315,7 @@ fun BouffetrackAppRoot(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Ajouter un plat",
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(27.dp)
                         )
                     }
                 }
@@ -360,7 +371,7 @@ private fun ExpressiveDockItem(
 
     Row(
         modifier = Modifier
-            .height(48.dp)
+            .height(46.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(pillBg)
             .clickable(
@@ -368,15 +379,15 @@ private fun ExpressiveDockItem(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = if (selected) 14.dp else 11.dp),
+            .padding(horizontal = if (selected) 11.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(
             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
             contentDescription = tab.label,
             tint = contentColor,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
         )
         AnimatedVisibility(
             visible = selected,
@@ -385,7 +396,7 @@ private fun ExpressiveDockItem(
         ) {
             Text(
                 text = tab.label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = contentColor,
                 maxLines = 1

@@ -2,7 +2,9 @@ package app.bouffetrack.ui.today
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DinnerDining
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lightbulb
@@ -42,15 +41,11 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LunchDining
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +68,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,10 +88,7 @@ import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
-import app.bouffetrack.ui.components.CoachCinematicBanner
 import app.bouffetrack.ui.components.CoachScene
-import app.bouffetrack.ui.components.CoachTrophyGallerySheet
-import app.bouffetrack.ui.components.CoachVideoRewardDialog
 import app.bouffetrack.ui.components.CompactMacroGauge
 import app.bouffetrack.ui.components.HealthLogModalSheet
 import app.bouffetrack.ui.components.MealSuggestionsModalSheet
@@ -123,7 +117,7 @@ fun TodayScreen(
     onOpenScanner: (date: String, mealType: MealType) -> Unit,
     onOpenPhotoAi: (date: String, mealType: MealType) -> Unit,
     onOpenHistoryTab: () -> Unit,
-    onOpenCoachChat: () -> Unit,
+    onOpenCoachTab: () -> Unit,
     openHealthLogSignal: Int = 0,
     viewModel: TodayViewModel = hiltViewModel()
 ) {
@@ -140,12 +134,9 @@ fun TodayScreen(
     val defaultMeal = defaultMealForCurrentHour()
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
     var saveTemplateMeal by remember { mutableStateOf<MealType?>(null) }
-    var showTrophyGallery by remember { mutableStateOf(false) }
     var showHealthLogSheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var showSuggestionsSheet by remember { mutableStateOf(false) }
-    var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
-    var playingVideoScene by remember { mutableStateOf<CoachScene?>(null) }
 
     LaunchedEffect(openHealthLogSignal) {
         if (openHealthLogSignal > 0) {
@@ -170,35 +161,21 @@ fun TodayScreen(
         viewModel.refreshHealthMetrics()
     }
 
-    val unlockedScenes = remember(state.rewards.unlockedIds) {
-        CoachScene.unlockedScenes(state.rewards.unlockedIds)
-    }
-
-    val autoCoachScene = remember(
+    val displayedScene = remember(
         state.coach.mood,
-        state.summary.entries.size,
-        state.healthMetrics,
-        state.rewards.unlockedIds
+        state.rewards.dayUnlockedIds
     ) {
-        val hour = LocalTime.now().hour
-        val activeBurned = state.healthMetrics?.activeCaloriesBurned ?: 0.0
-        val steps = state.healthMetrics?.steps ?: 0L
-        val showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER)
-        val footballUnlocked = state.rewards.isUnlocked(CoachRewardId.FOOTBALL)
-        val runningUnlocked = state.rewards.isUnlocked(CoachRewardId.RUNNING_SWEAT)
-        val gymUnlocked = state.rewards.isUnlocked(CoachRewardId.GYM_SHIRTLESS)
+        val dayIds = state.rewards.dayUnlockedIds
         when {
-            runningUnlocked && (activeBurned >= 300.0 || steps >= 8000L) -> CoachScene.RUNNING
-            footballUnlocked && (activeBurned >= 250.0 || steps >= 6000L || state.summary.qualityScore >= 80) -> CoachScene.FOOTBALL
-            gymUnlocked && state.coach.streak.currentStreakDays >= 5 -> CoachScene.GYM
-            showerUnlocked && (hour in 5..11 || state.summary.totalProtein >= state.goals.proteinGrams * 0.85) -> CoachScene.SHOWER
-            state.coach.mood == CoachMood.STRICT -> CoachScene.STRICT
-            state.coach.mood == CoachMood.FIRE -> CoachScene.FIRE
-            state.coach.mood == CoachMood.PROUD -> CoachScene.PROUD
+            CoachRewardId.RECOVERY_NIGHT in dayIds -> CoachScene.RECOVERY
+            CoachRewardId.RUNNING_SWEAT in dayIds -> CoachScene.RUNNING
+            CoachRewardId.FOOTBALL in dayIds -> CoachScene.FOOTBALL
+            CoachRewardId.GYM_SHIRTLESS in dayIds -> CoachScene.GYM
+            CoachRewardId.SHOWER in dayIds -> CoachScene.SHOWER
+            CoachRewardId.KITCHEN_APRON in dayIds -> CoachScene.KITCHEN
             else -> coachSceneForMood(state.coach.mood)
         }
     }
-    val displayedScene = pinnedScene?.takeIf { it in unlockedScenes } ?: autoCoachScene
 
     Box(
         modifier = Modifier
@@ -564,20 +541,13 @@ fun TodayScreen(
                 }
             }
 
-            // 5. Clean Editorial Coach Karim Card
+            // 5. Compact Coach Shortcut Strip (full Coach Karim hub lives on its dedicated Coach tab)
             item {
-                CoachKarimCinematicSection(
+                CoachTabShortcutStrip(
                     coach = state.coach,
                     rewards = state.rewards,
                     scene = displayedScene,
-                    onCycleScene = {
-                        val currentIndex = unlockedScenes.indexOf(displayedScene).coerceAtLeast(0)
-                        pinnedScene = unlockedScenes[(currentIndex + 1) % unlockedScenes.size]
-                    },
-                    onOpenTrophies = { showTrophyGallery = true },
-                    onPlayClip = { playingVideoScene = displayedScene },
-                    onOpenCoachChat = onOpenCoachChat,
-                    onAskAi = viewModel::askCoachAiFeedback
+                    onOpenCoachTab = onOpenCoachTab
                 )
             }
 
@@ -688,23 +658,6 @@ fun TodayScreen(
             onDismiss = { showSuggestionsSheet = false },
             onGenerate = viewModel::generateMealSuggestions,
             onLogSuggestion = viewModel::logSuggestedMeal
-        )
-    }
-
-    if (showTrophyGallery) {
-        CoachTrophyGallerySheet(
-            rewardsState = state.rewards,
-            onDismiss = { showTrophyGallery = false },
-            onSelectUnlockedScene = { chosen -> pinnedScene = chosen },
-            onPlaySceneClip = { chosen -> playingVideoScene = chosen }
-        )
-    }
-
-    playingVideoScene?.let { videoScene ->
-        CoachVideoRewardDialog(
-            scene = videoScene,
-            onDismiss = { playingVideoScene = null },
-            onEquipScene = { pinnedScene = videoScene }
         )
     }
 
@@ -845,17 +798,12 @@ private fun CompactVitalCard(
 }
 
 @Composable
-private fun CoachKarimCinematicSection(
+private fun CoachTabShortcutStrip(
     coach: CoachUiState,
     rewards: CoachRewardsState,
     scene: CoachScene,
-    onCycleScene: () -> Unit,
-    onOpenTrophies: () -> Unit,
-    onPlayClip: () -> Unit,
-    onOpenCoachChat: () -> Unit,
-    onAskAi: () -> Unit
+    onOpenCoachTab: () -> Unit
 ) {
-    val message = coach.aiFeedback ?: coach.instantMessage
     val coachTitle = if (coach.flirtyMode) "Coach Karim" else "Coach Nutrition"
     val accent = when (coach.mood) {
         CoachMood.STRICT -> CoralFlame
@@ -864,131 +812,84 @@ private fun CoachKarimCinematicSection(
         CoachMood.DEFAULT -> VoltLime
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CoachCinematicBanner(
-            scene = scene,
-            eyebrow = "${scene.moodTag} · ${coach.focusBadge}",
-            title = coachTitle,
-            message = message,
-            height = 214.dp,
-            accentColor = accent,
-            onPlayClipClick = if (scene.videoRes != null) onPlayClip else null,
-            modifier = Modifier.clickable(onClick = onOpenCoachChat),
-            trailingTopContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(
+        onClick = onOpenCoachTab,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Image(
+                painter = painterResource(id = scene.drawableRes),
+                contentDescription = coachTitle,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.5.dp, accent, RoundedCornerShape(18.dp)),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "$coachTitle · ${coach.focusBadge}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     Surface(
-                        onClick = onOpenTrophies,
                         shape = RoundedCornerShape(100.dp),
-                        color = Color(0xCC0B0E0D),
-                        border = BorderStroke(1.dp, SolarAmber.copy(alpha = 0.55f))
+                        color = SolarAmber.copy(alpha = 0.14f)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 Icons.Default.EmojiEvents,
-                                contentDescription = "Scènes bonus",
+                                contentDescription = null,
                                 tint = SolarAmber,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = "${rewards.unlockedCount}/${rewards.totalCount}",
+                                text = "${rewards.dayUnlockedCount}/${rewards.totalCount}",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Black,
                                 color = SolarAmber
                             )
                         }
                     }
-                    Surface(
-                        onClick = onCycleScene,
-                        shape = CircleShape,
-                        color = Color(0xAA0B0E0D),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-                    ) {
-                        Icon(
-                            Icons.Default.Shuffle,
-                            contentDescription = "Changer de scène",
-                            tint = Color.White,
-                            modifier = Modifier.padding(6.dp).size(14.dp)
-                        )
-                    }
                 }
-            },
-            bottomActionContent = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        onClick = onAskAi,
-                        enabled = !coach.isLoadingAi,
-                        color = Color(0xBB0B0E0D),
-                        shape = RoundedCornerShape(100.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (coach.isLoadingAi) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 2.dp,
-                                    color = VoltLime
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = VoltLime,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                            Text(
-                                text = "Avis rapide",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onOpenCoachChat,
-                        shape = RoundedCornerShape(100.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = VoltLime,
-                            contentColor = OnVoltLime
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.ChatBubbleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = "Discuter",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
+                Text(
+                    text = coach.instantMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-        )
 
-        coach.aiError?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 6.dp)
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = "Ouvrir l'onglet Coach",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }

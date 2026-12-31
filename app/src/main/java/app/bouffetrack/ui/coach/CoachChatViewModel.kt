@@ -6,6 +6,7 @@ import app.bouffetrack.data.health.HealthConnectManager
 import app.bouffetrack.data.local.UserPreferencesRepository
 import app.bouffetrack.data.remote.GeminiCoachAdvisor
 import app.bouffetrack.data.repository.NutritionRepository
+import app.bouffetrack.data.repository.SelectedDateHolder
 import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
@@ -15,22 +16,31 @@ import app.bouffetrack.domain.model.HealthConnectStatus
 import app.bouffetrack.domain.model.HealthLogEntry
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardsState
+import app.bouffetrack.domain.util.CoachTemporalContext
+import app.bouffetrack.domain.util.CoachTemporalContextBuilder
 import app.bouffetrack.domain.util.CoachUnlockSystem
 import app.bouffetrack.domain.util.NutritionQualityCalculator
 import app.bouffetrack.domain.util.StreakCalculator
 import app.bouffetrack.domain.util.StreakStats
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class CoachChatUiState(
+    val selectedDate: LocalDate = LocalDate.now(),
     val summary: DailySummary = NutritionQualityCalculator.summarize(LocalDate.now().toString(), emptyList()),
+    val temporal: CoachTemporalContext = CoachTemporalContextBuilder.build(
+        NutritionQualityCalculator.summarize(LocalDate.now().toString(), emptyList())
+    ),
     val goals: DailyGoals = DailyGoals(),
     val streak: StreakStats = StreakStats(),
     val healthMetrics: DailyHealthMetrics? = null,
@@ -47,9 +57,11 @@ data class CoachChatUiState(
     val error: String? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CoachChatViewModel @Inject constructor(
     private val repository: NutritionRepository,
+    private val selectedDateHolder: SelectedDateHolder,
     private val coachAdvisor: GeminiCoachAdvisor,
     private val healthConnectManager: HealthConnectManager,
     private val preferencesRepository: UserPreferencesRepository
@@ -59,10 +71,9 @@ class CoachChatViewModel @Inject constructor(
     private val isSendingFlow = MutableStateFlow(false)
     private val errorFlow = MutableStateFlow<String?>(null)
 
-    private val todayStr = LocalDate.now().toString()
-
-    init {
-        refreshHealth()
+    private val summaryFlow = selectedDateHolder.selectedDate.flatMapLatest { date ->
+        refreshHealthFor(date)
+        repository.observeDailySummary(date.toString())
     }
 
     private val extrasFlow = combine(
@@ -76,16 +87,23 @@ class CoachChatViewModel @Inject constructor(
     }
 
     private val contextFlow = combine(
-        repository.observeDailySummary(todayStr),
+        selectedDateHolder.selectedDate,
+        summaryFlow,
         preferencesRepository.settingsFlow,
         repository.observeStreakStats(),
         extrasFlow
-    ) { summary, settings, streak, extras ->
+    ) { date, summary, settings, streak, extras ->
+        val temporal = CoachTemporalContextBuilder.build(
+            summary = summary,
+            nowDate = LocalDate.now(),
+            nowTime = LocalTime.now()
+        )
         val tip = StreakCalculator.buildDailyCoachTip(
             summary = summary,
             goals = settings.goals,
             streak = streak,
-            flirtyPersona = settings.coachFlirtyMode
+            flirtyPersona = settings.coachFlirtyMode,
+            temporal = temporal
         )
         val rewards = CoachUnlockSystem.evaluate(
             summary = summary,
@@ -97,7 +115,9 @@ class CoachChatViewModel @Inject constructor(
             persistedUnlockedKeys = settings.unlockedCoachScenes
         )
         ContextSnapshot(
+            selectedDate = date,
             summary = summary,
+            temporal = temporal,
             goals = settings.goals,
             streak = streak,
             health = extras.health,
@@ -119,7 +139,9 @@ class CoachChatViewModel @Inject constructor(
         errorFlow
     ) { ctx, messages, sending, error ->
         CoachChatUiState(
+            selectedDate = ctx.selectedDate,
             summary = ctx.summary,
+            temporal = ctx.temporal,
             goals = ctx.goals,
             streak = ctx.streak,
             healthMetrics = ctx.health,
@@ -141,12 +163,14 @@ class CoachChatViewModel @Inject constructor(
         initialValue = CoachChatUiState()
     )
 
-    private fun refreshHealth() {
+    private fun refreshHealthFor(date: LocalDate) {
         viewModelScope.launch {
             if (healthConnectManager.getAvailability() == HealthConnectStatus.AVAILABLE &&
                 healthConnectManager.hasReadPermissions()
             ) {
-                healthMetricsFlow.value = healthConnectManager.readDailyMetrics(LocalDate.now())
+                healthMetricsFlow.value = healthConnectManager.readDailyMetrics(date)
+            } else {
+                healthMetricsFlow.value = null
             }
         }
     }
@@ -155,6 +179,11 @@ class CoachChatViewModel @Inject constructor(
         val text = rawText.trim()
         if (text.isBlank() || isSendingFlow.value) return
         val snapshot = uiState.value
+        val freshTemporal = CoachTemporalContextBuilder.build(
+            summary = snapshot.summary,
+            nowDate = LocalDate.now(),
+            nowTime = LocalTime.now()
+        )
 
         viewModelScope.launch {
             isSendingFlow.value = true
@@ -171,7 +200,8 @@ class CoachChatViewModel @Inject constructor(
                 streak = snapshot.streak,
                 healthMetrics = snapshot.healthMetrics,
                 latestWeight = snapshot.latestWeightLog,
-                latestBp = snapshot.latestBpLog
+                latestBp = snapshot.latestBpLog,
+                temporal = freshTemporal
             ).onSuccess { reply ->
                 repository.saveCoachMessage(isFromUser = false, content = reply)
             }.onFailure { err ->
@@ -183,7 +213,12 @@ class CoachChatViewModel @Inject constructor(
     }
 
     fun requestDailyDebrief() {
-        sendMessage("Fais-moi un bilan complet de ma journée (calories, protéines, fibres, équilibre) et dis-moi ce que je devrais manger ou ajuster ensuite.")
+        val freshTemporal = CoachTemporalContextBuilder.build(
+            summary = uiState.value.summary,
+            nowDate = LocalDate.now(),
+            nowTime = LocalTime.now()
+        )
+        sendMessage(freshTemporal.debriefRequestPrompt())
     }
 
     fun clearConversation() {
@@ -202,7 +237,9 @@ class CoachChatViewModel @Inject constructor(
     )
 
     private data class ContextSnapshot(
+        val selectedDate: LocalDate,
         val summary: DailySummary,
+        val temporal: CoachTemporalContext,
         val goals: DailyGoals,
         val streak: StreakStats,
         val health: DailyHealthMetrics?,

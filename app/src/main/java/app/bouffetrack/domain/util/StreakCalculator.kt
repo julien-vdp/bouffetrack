@@ -73,16 +73,50 @@ object StreakCalculator {
         summary: DailySummary,
         goals: DailyGoals,
         streak: StreakStats,
-        hourOfDay: Int = LocalTime.now().hour
+        hourOfDay: Int = LocalTime.now().hour,
+        temporal: CoachTemporalContext? = null
     ): CoachMood {
-        if (summary.entries.isEmpty()) {
-            return if (hourOfDay >= 11 || streak.currentStreakDays >= 2) CoachMood.STRICT else CoachMood.DEFAULT
-        }
-        val lowProteinLate = summary.totalProtein < goals.proteinGrams * 0.5 && hourOfDay >= 15
-        val highSugar = summary.totalSugars > 55.0
-        val lowFiberHighKcal = summary.totalCalories > 1100 && summary.totalFiber < 10.0
+        val ctx = temporal ?: CoachTemporalContextBuilder.build(
+            summary = summary,
+            nowTime = LocalTime.of(hourOfDay.coerceIn(0, 23), 0)
+        )
 
-        if (lowProteinLate || highSugar || lowFiberHighKcal || summary.qualityScore < 52) {
+        if (summary.entries.isEmpty()) {
+            return when {
+                ctx.isPastDay -> CoachMood.DEFAULT
+                ctx.nowTime.hour >= 11 || streak.currentStreakDays >= 2 -> CoachMood.STRICT
+                else -> CoachMood.DEFAULT
+            }
+        }
+
+        val highSugar = summary.totalSugars > 55.0
+        val highSatFat = summary.totalSaturatedFat > 24.0
+        val highSalt = summary.totalSalt > 5.5
+
+        if (ctx.isPastDay) {
+            val lowProteinFullDay = summary.totalProtein < goals.proteinGrams * 0.72
+            val lowFiberFullDay = summary.totalCalories > 1100 && summary.totalFiber < goals.fiberGrams * 0.5
+            if (lowProteinFullDay || lowFiberFullDay || highSugar || highSatFat || highSalt || summary.qualityScore < 55) {
+                return CoachMood.STRICT
+            }
+            if (summary.qualityScore >= 78 && summary.totalProtein >= goals.proteinGrams * 0.85) {
+                return CoachMood.FIRE
+            }
+            if (summary.qualityScore >= 70) {
+                return CoachMood.PROUD
+            }
+            return CoachMood.DEFAULT
+        }
+
+        // Today: evaluate relative to current time of day & remaining meals
+        val expectedProtByNow = goals.proteinGrams * (ctx.expectedProgressFraction * 0.72)
+        val lowProteinForTime = ctx.dayPhase in setOf(DayPhase.EVENING, DayPhase.LATE_NIGHT) &&
+            summary.totalProtein < expectedProtByNow
+        val lowFiberHighKcal = summary.totalCalories > 1100 && summary.totalFiber < 10.0
+        val heavyEarlyBudget = ctx.expectedRemainingMeals.any { it == app.bouffetrack.domain.model.MealType.DINNER } &&
+            summary.totalCalories > goals.caloriesKcal * 0.82
+
+        if (lowProteinForTime || highSugar || highSalt || lowFiberHighKcal || heavyEarlyBudget || summary.qualityScore < 52) {
             return CoachMood.STRICT
         }
         if (streak.currentStreakDays >= 5 && summary.qualityScore >= 70) {
@@ -99,75 +133,122 @@ object StreakCalculator {
         goals: DailyGoals,
         streak: StreakStats,
         flirtyPersona: Boolean,
-        hourOfDay: Int = LocalTime.now().hour
+        hourOfDay: Int = LocalTime.now().hour,
+        temporal: CoachTemporalContext? = null
     ): CoachTip {
-        val mood = determineDailyMood(summary, goals, streak, hourOfDay)
+        val ctx = temporal ?: CoachTemporalContextBuilder.build(
+            summary = summary,
+            nowTime = LocalTime.of(hourOfDay.coerceIn(0, 23), 0)
+        )
+        val mood = determineDailyMood(summary, goals, streak, ctx.nowTime.hour, ctx)
+
+        if (ctx.isPastDay) {
+            return buildPastDayCoachTip(summary, goals, ctx, mood, flirtyPersona)
+        }
+
+        val remKcal = (goals.caloriesKcal - summary.totalCalories).roundToInt()
+        val remProt = (goals.proteinGrams - summary.totalProtein).roundToInt().coerceAtLeast(0)
+        val hasDinnerAhead = app.bouffetrack.domain.model.MealType.DINNER in ctx.expectedRemainingMeals
+        val hasLunchAhead = app.bouffetrack.domain.model.MealType.LUNCH in ctx.expectedRemainingMeals
+        val hasMealsAhead = ctx.expectedRemainingMeals.isNotEmpty()
+        val remainingText = ctx.remainingMealsSummaryFr.lowercase()
 
         if (!flirtyPersona) {
             return when {
                 summary.entries.isEmpty() -> CoachTip(
                     mood,
                     "Démarrage",
-                    "Enregistre ton premier repas pour lancer le suivi nutritionnel et garder ta série (${streak.currentStreakDays}j)."
+                    "Il est ${ctx.formattedTimeFr} : enregistre ton premier repas pour lancer le suivi nutritionnel et garder ta série (${streak.currentStreakDays}j)."
+                )
+                hasDinnerAhead && summary.totalCalories > goals.caloriesKcal * 0.82 -> CoachTip(
+                    mood,
+                    "Cap calories",
+                    "À ${ctx.formattedTimeFr}, tu as déjà atteint ${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal alors qu'il reste encore à prévoir ($remainingText). Privilégie un repas léger riche en légumes et protéines maigres."
                 )
                 summary.totalSugars > 55.0 -> CoachTip(
                     mood,
                     "Focus sucres",
-                    "${summary.totalSugars.roundToInt()}g de sucres déjà atteints : privilégie des glucides complexes et des fibres au prochain repas pour stabiliser ta glycémie."
+                    "${summary.totalSugars.roundToInt()}g de sucres déjà atteints à ${ctx.formattedTimeFr} : mise sur des glucides complexes, protéines et fibres pour la suite ($remainingText) afin de stabiliser ta glycémie."
                 )
-                summary.totalProtein < goals.proteinGrams * 0.5 && hourOfDay >= 15 -> CoachTip(
+                summary.totalSalt > 5.0 -> CoachTip(
+                    mood,
+                    "Vigilance sel",
+                    "Déjà ${"%.1f".format(summary.totalSalt)}g de sel (repère OMS < 5g/j) : privilégie des aliments bruts, herbes et légumes riches en potassium pour la suite."
+                )
+                ctx.dayPhase in setOf(DayPhase.EVENING, DayPhase.LATE_NIGHT) && summary.totalProtein < goals.proteinGrams * 0.65 -> CoachTip(
                     mood,
                     "Focus protéines",
-                    "Tu es à ${summary.totalProtein.roundToInt()}g de protéines : vise une portion riche (viande maigre, poisson, œufs ou légumineuses) ce soir."
+                    "À ${ctx.formattedTimeFr}, tu es à ${summary.totalProtein.roundToInt()}/${goals.proteinGrams}g de protéines : vise une portion riche (poisson, volaille, œufs, tofu ou légumineuses) pour boucler ta journée."
                 )
                 summary.totalCalories > 1100 && summary.totalFiber < 10.0 -> CoachTip(
                     mood,
                     "Focus fibres",
-                    "Seulement ${summary.totalFiber.roundToInt()}g de fibres jusqu'ici : ajoute des légumes verts ou des céréales complètes pour la satiété."
+                    "Seulement ${summary.totalFiber.roundToInt()}g de fibres jusqu'ici : ajoute des légumes verts, légumineuses ou céréales complètes sur la suite ($remainingText) pour la satiété."
+                )
+                hasMealsAhead && (hasLunchAhead || hasDinnerAhead) -> CoachTip(
+                    mood,
+                    "Point ${ctx.dayPhase.labelFr.lowercase()}",
+                    "À ${ctx.formattedTimeFr}, tu es à ${summary.totalCalories.roundToInt()} kcal (${summary.totalProtein.roundToInt()}g prot, score ${summary.qualityScore}/100). Il te reste ~${remKcal.coerceAtLeast(0)} kcal et ${remProt}g de protéines à répartir sur : $remainingText."
                 )
                 else -> CoachTip(
                     mood,
                     "Équilibre",
-                    "Score nutritionnel ${summary.qualityScore}/100. Demande l'analyse IA pour un conseil sur mesure."
+                    "Bilan du jour à ${ctx.formattedTimeFr} : ${summary.totalCalories.roundToInt()}/${goals.caloriesKcal} kcal, score ${summary.qualityScore}/100. Lance l'analyse IA pour un retour détaillé."
                 )
             }
         }
 
+        // Flirty / Coach Karim persona, strictly aware of time of day & remaining meals
         return when {
             summary.entries.isEmpty() && streak.currentStreakDays >= 2 -> CoachTip(
                 CoachMood.STRICT,
                 "Série en jeu",
-                "Tu comptes vraiment gâcher ${streak.currentStreakDays} jours d'efforts ? Pas de repas noté = pas de pilotage des macros. Allez beau gosse, envoie ton assiette."
+                "Il est ${ctx.formattedTimeFr} : tu comptes vraiment gâcher ${streak.currentStreakDays} jours d'efforts ? Pas de repas noté = pas de pilotage des macros. Allez beau gosse, envoie ton assiette."
             )
-            summary.entries.isEmpty() && hourOfDay < 11 -> CoachTip(
+            summary.entries.isEmpty() && ctx.nowTime.hour < 11 -> CoachTip(
                 CoachMood.DEFAULT,
                 "Mise en route",
-                "Debout champion. Un bon petit-déj riche en protéines et fibres t'évite le coup de barre à 11h. Note-moi ça vite fait, je t'ai à l'œil."
+                "Debout champion (${ctx.formattedTimeFr}). Un bon petit-déj riche en protéines et fibres t'évite le coup de barre à 11h et lance la machine pour la journée. Note-moi ça vite fait, je t'ai à l'œil."
             )
             summary.entries.isEmpty() -> CoachTip(
                 CoachMood.STRICT,
                 "Au rapport",
-                "Il est ${hourOfDay}h et ton journal est vide ? Si tu mesures rien, tu progresses au hasard. Balance la photo de ton plat, je m'occupe du reste."
+                "Il est ${ctx.formattedTimeFr} et ton journal est encore vide ? Si tu mesures rien, tu progresses au hasard. Balance la photo ou la dictée de ton plat, je m'occupe du reste."
+            )
+            hasDinnerAhead && summary.totalCalories > goals.caloriesKcal * 0.82 -> CoachTip(
+                CoachMood.STRICT,
+                "Budget serré",
+                "À ${ctx.formattedTimeFr}, t'as déjà cramé ${summary.totalCalories.roundToInt()} kcal sur ${goals.caloriesKcal} alors qu'il reste encore à manger ($remainingText) ! Ce soir on joue malin : légumes verts + protéines maigres (poisson, volaille ou œufs) pour finir propre sans exploser le compteur."
             )
             summary.totalSugars > 55.0 -> CoachTip(
                 CoachMood.STRICT,
                 "Pic de glycémie",
-                "${summary.totalSugars.roundToInt()}g de sucres aujourd'hui — ton insuline fait des montagnes russes là. Au prochain repas, mise sur des légumes et des protéines pour casser ce pic, t'es prévenu 🤨"
+                "${summary.totalSugars.roundToInt()}g de sucres déjà à ${ctx.formattedTimeFr} — ton insuline fait des montagnes russes là. Pour la suite ($remainingText), tu mises sur protéines + fibres pour calmer le jeu, t'es prévenu 🤨"
             )
-            summary.totalProtein < goals.proteinGrams * 0.5 && hourOfDay >= 15 -> CoachTip(
+            summary.totalSalt > 5.0 -> CoachTip(
+                CoachMood.STRICT,
+                "Frein sur le sel",
+                "T'es déjà à ${"%.1f".format(summary.totalSalt)}g de sel à ${ctx.formattedTimeFr} (le repère c'est < 5g/j). Pour les repas qui restent ($remainingText), on passe aux produits frais, épices et légumes riches en potassium : ton cœur et ta tension me remercieront."
+            )
+            ctx.dayPhase in setOf(DayPhase.EVENING, DayPhase.LATE_NIGHT) && summary.totalProtein < goals.proteinGrams * 0.65 -> CoachTip(
                 CoachMood.STRICT,
                 "Manque de protéines",
-                "Seulement ${summary.totalProtein.roundToInt()}g de protéines sur tes ${goals.proteinGrams}g à ${hourOfDay}h ? Sans protéines, pas de satiété ni de muscle. Tu me blinde le dîner (poulet, poisson, skyr ou lentilles), j'accepte pas moins 💪"
+                "Il est ${ctx.formattedTimeFr} et t'es à ${summary.totalProtein.roundToInt()}g de protéines sur ${goals.proteinGrams}g ? Sans protéines, pas de satiété ni de muscle. Tu me blindes le dîner (poulet, poisson, skyr ou lentilles), j'accepte pas moins 💪"
             )
             summary.totalCalories > 1100 && summary.totalFiber < 10.0 -> CoachTip(
                 CoachMood.STRICT,
                 "Alerte fibres",
-                "T'as déjà ${summary.totalCalories.roundToInt()} kcal au compteur mais à peine ${summary.totalFiber.roundToInt()}g de fibres : tu vas avoir la dalle dans deux heures. Rajoute des légumes verts ou du complet ce soir, fais-moi confiance."
+                "T'as déjà ${summary.totalCalories.roundToInt()} kcal au compteur à ${ctx.formattedTimeFr} mais à peine ${summary.totalFiber.roundToInt()}g de fibres : tu vas avoir la dalle dans deux heures. Rajoute des légumes verts ou du complet sur la suite ($remainingText), fais-moi confiance."
             )
             summary.totalSaturatedFat > 24.0 -> CoachTip(
                 CoachMood.STRICT,
                 "Lipides saturés",
-                "Doucement sur les graisses saturées (${summary.totalSaturatedFat.roundToInt()}g). Garde les lipides pour les bons oméga-3 (avocat, huile d'olive, poisson gras) — ton cœur et ta silhouette me diront merci."
+                "Doucement sur les graisses saturées (${summary.totalSaturatedFat.roundToInt()}g). Pour la fin de journée, garde les lipides pour les bons oméga-3 (avocat, huile d'olive, poisson gras) — ton cœur et ta silhouette te diront merci."
+            )
+            hasMealsAhead && ctx.dayPhase in setOf(DayPhase.EARLY_MORNING, DayPhase.LATE_MORNING, DayPhase.MIDDAY, DayPhase.AFTERNOON) -> CoachTip(
+                if (summary.qualityScore >= 72) CoachMood.PROUD else CoachMood.DEFAULT,
+                "Point ${ctx.dayPhase.labelFr.lowercase()}",
+                "À ${ctx.formattedTimeFr}, tu tiens un bon rythme : ${summary.totalCalories.roundToInt()} kcal, ${summary.totalProtein.roundToInt()}g de protéines et score ${summary.qualityScore}/100. Il te reste ~${remKcal.coerceAtLeast(0)} kcal et ${remProt}g de prot à répartir sereinement sur la suite ($remainingText) — lance mon analyse IA pour le plan exact 😏"
             )
             streak.currentStreakDays >= 5 && summary.qualityScore >= 70 -> CoachTip(
                 CoachMood.FIRE,
@@ -177,12 +258,108 @@ object StreakCalculator {
             summary.qualityScore >= 74 -> CoachTip(
                 CoachMood.PROUD,
                 "Bilan solide",
-                "Beau travail : ${summary.qualityScore}/100 en équilibre nutritionnel, bons apports sans excès de sucre. Continue de m'écouter comme ça, la discipline te va trop bien 😏"
+                "Beau travail jusqu'ici (${ctx.formattedTimeFr}) : ${summary.qualityScore}/100 en équilibre nutritionnel, bons apports sans excès de sucre. Continue de m'écouter comme ça, la discipline te va trop bien 😏"
             )
             else -> CoachTip(
                 CoachMood.DEFAULT,
                 "Cap à ajuster",
-                "${summary.totalCalories.roundToInt()} kcal enregistrées (${summary.totalProtein.roundToInt()}g prot, ${summary.totalFiber.roundToInt()}g fibres). Clique sur « Conseil IA » si tu veux mon plan exact pour finir ta journée proprement."
+                "À ${ctx.formattedTimeFr} : ${summary.totalCalories.roundToInt()} kcal enregistrées (${summary.totalProtein.roundToInt()}g prot, ${summary.totalFiber.roundToInt()}g fibres). Lance l'analyse IA pour mon plan exact sur la fin de journée."
+            )
+        }
+    }
+
+    private fun buildPastDayCoachTip(
+        summary: DailySummary,
+        goals: DailyGoals,
+        ctx: CoachTemporalContext,
+        mood: CoachMood,
+        flirtyPersona: Boolean
+    ): CoachTip {
+        val dayPrefix = if (ctx.dayRelation == DayRelation.YESTERDAY) "Hier" else "Le ${ctx.formattedDateFr.lowercase()}"
+        val deltaKcal = (summary.totalCalories - goals.caloriesKcal).roundToInt()
+
+        if (summary.entries.isEmpty()) {
+            return if (flirtyPersona) {
+                CoachTip(
+                    CoachMood.DEFAULT,
+                    "Journée vide",
+                    "$dayPrefix, aucun repas n'a été noté dans ton journal. Pas grave, on ne refait pas le passé — mais aujourd'hui on garde le cap et on note tout proprement."
+                )
+            } else {
+                CoachTip(
+                    CoachMood.DEFAULT,
+                    "Journée vide",
+                    "$dayPrefix, aucun repas n'a été enregistré. Tu peux revenir à aujourd'hui pour poursuivre ton suivi."
+                )
+            }
+        }
+
+        val kcalSummary = when {
+            deltaKcal > 220 -> "${summary.totalCalories.roundToInt()} kcal (+$deltaKcal kcal au-dessus de ta cible)"
+            deltaKcal < -350 -> "${summary.totalCalories.roundToInt()} kcal (${-deltaKcal} kcal sous ta cible)"
+            else -> "${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal (dans la cible)"
+        }
+
+        if (!flirtyPersona) {
+            return when {
+                summary.totalProtein < goals.proteinGrams * 0.72 -> CoachTip(
+                    mood,
+                    "Bilan protéines",
+                    "$dayPrefix : $kcalSummary, mais seulement ${summary.totalProtein.roundToInt()}/${goals.proteinGrams}g de protéines. Pense à renforcer ta source protéique dès le déjeuner aujourd'hui."
+                )
+                summary.totalFiber < goals.fiberGrams * 0.5 -> CoachTip(
+                    mood,
+                    "Bilan fibres",
+                    "$dayPrefix : $kcalSummary et ${summary.totalFiber.roundToInt()}/${goals.fiberGrams}g de fibres. Ajoute davantage de légumes ou de légumineuses sur ta journée d'aujourd'hui."
+                )
+                summary.qualityScore >= 74 -> CoachTip(
+                    mood,
+                    "Belle journée",
+                    "$dayPrefix : bilan solide ($kcalSummary, ${summary.totalProtein.roundToInt()}g de protéines, score ${summary.qualityScore}/100). Reproduis cette régularité aujourd'hui."
+                )
+                else -> CoachTip(
+                    mood,
+                    "Bilan passé",
+                    "$dayPrefix : $kcalSummary, ${summary.totalProtein.roundToInt()}g de protéines et score ${summary.qualityScore}/100. Lance l'analyse IA pour un débrief détaillé de cette journée."
+                )
+            }
+        }
+
+        return when {
+            summary.totalSalt > 5.5 -> CoachTip(
+                CoachMood.STRICT,
+                "Sel élevé",
+                "$dayPrefix, tu as fini à ${"%.1f".format(summary.totalSalt)}g de sel (repère < 5g/j) pour $kcalSummary. Aujourd'hui on allège la main sur le sel caché et on force sur les légumes frais et l'hydratation."
+            )
+            summary.totalSugars > 55.0 -> CoachTip(
+                CoachMood.STRICT,
+                "Trop sucré",
+                "$dayPrefix, t'as bouclé à ${summary.totalSugars.roundToInt()}g de sucres ($kcalSummary). On garde la leçon : aujourd'hui, mise sur des glucides complexes et des fibres pour garder une énergie stable."
+            )
+            summary.totalProtein < goals.proteinGrams * 0.72 -> CoachTip(
+                CoachMood.STRICT,
+                "Protéines courtes",
+                "$dayPrefix, t'as terminé à ${summary.totalProtein.roundToInt()}g de protéines sur ${goals.proteinGrams}g ($kcalSummary). Pas assez pour bien nourrir le muscle : aujourd'hui, assure une vraie portion protéinée dès le midi 💪"
+            )
+            summary.totalFiber < goals.fiberGrams * 0.5 -> CoachTip(
+                CoachMood.STRICT,
+                "Fibres légères",
+                "$dayPrefix : $kcalSummary mais seulement ${summary.totalFiber.roundToInt()}g de fibres sur ${goals.fiberGrams}g. Aujourd'hui, glisse une bonne portion de légumes verts, fruits entiers ou légumineuses dans tes assiettes."
+            )
+            summary.qualityScore >= 78 && summary.totalProtein >= goals.proteinGrams * 0.85 -> CoachTip(
+                CoachMood.FIRE,
+                "Journée masterclass",
+                "$dayPrefix, c'était du grand art : $kcalSummary, ${summary.totalProtein.roundToInt()}g de protéines, ${summary.totalFiber.roundToInt()}g de fibres et ${summary.qualityScore}/100 en qualité. Refais-moi la même aujourd'hui 🔥"
+            )
+            summary.qualityScore >= 70 -> CoachTip(
+                CoachMood.PROUD,
+                "Journée validée",
+                "$dayPrefix, bilan propre : $kcalSummary, ${summary.totalProtein.roundToInt()}g de prot et score ${summary.qualityScore}/100. T'as tenu la barre, maintenant on confirme sur aujourd'hui 😏"
+            )
+            else -> CoachTip(
+                CoachMood.DEFAULT,
+                "Bilan passé",
+                "$dayPrefix : $kcalSummary, ${summary.totalProtein.roundToInt()}g de protéines, ${summary.totalFiber.roundToInt()}g de fibres (score ${summary.qualityScore}/100). Demande mon analyse IA pour le débrief complet de cette journée."
             )
         }
     }

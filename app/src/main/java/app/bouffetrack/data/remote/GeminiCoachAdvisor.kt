@@ -7,9 +7,13 @@ import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.HealthLogEntry
+import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.UserBodyProfile
 import app.bouffetrack.domain.util.CalculatedGoalPlan
 import app.bouffetrack.domain.util.CalorieGoalCalculator
+import app.bouffetrack.domain.util.CoachTemporalContext
+import app.bouffetrack.domain.util.CoachTemporalContextBuilder
+import app.bouffetrack.domain.util.DayRelation
 import app.bouffetrack.domain.util.StreakStats
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -104,20 +108,31 @@ class GeminiCoachAdvisor @Inject constructor(
         healthMetrics: DailyHealthMetrics?,
         bodyProfile: UserBodyProfile? = null,
         latestWeight: HealthLogEntry? = null,
-        latestBp: HealthLogEntry? = null
+        latestBp: HealthLogEntry? = null,
+        temporal: CoachTemporalContext = CoachTemporalContextBuilder.build(summary)
     ): String {
-        val mealsList = if (summary.entries.isEmpty()) {
-            "Aucun repas enregistré pour l'instant aujourd'hui."
+        val mealBreakdown = if (summary.entries.isEmpty()) {
+            "Aucun repas enregistré pour cette journée."
         } else {
-            summary.entries.joinToString("\n") { e ->
-                "- [${e.mealType.labelFr}] ${e.foodName} (${e.quantityGrams.roundToInt()}g) : ${e.caloriesKcal.roundToInt()} kcal, P ${e.proteinGrams.roundToInt()}g, G ${e.carbsGrams.roundToInt()}g, L ${e.fatGrams.roundToInt()}g, Fibres ${e.fiberGrams.roundToInt()}g, Sel ${"%.1f".format(e.saltGrams)}g, Nutri-Score ${e.nutriScore.grade}"
-            }
+            MealType.entries.mapNotNull { mealType ->
+                val group = summary.entries.filter { it.mealType == mealType }
+                if (group.isEmpty()) return@mapNotNull null
+                val subKcal = group.sumOf { it.caloriesKcal }.roundToInt()
+                val subProt = group.sumOf { it.proteinGrams }.roundToInt()
+                val subFiber = group.sumOf { it.fiberGrams }.roundToInt()
+                val itemsText = group.joinToString("\n") { e ->
+                    "  • ${e.foodName} (${e.quantityGrams.roundToInt()}g) : ${e.caloriesKcal.roundToInt()} kcal, P ${e.proteinGrams.roundToInt()}g, G ${e.carbsGrams.roundToInt()}g (sucres ${e.sugarsGrams.roundToInt()}g), L ${e.fatGrams.roundToInt()}g, Fibres ${e.fiberGrams.roundToInt()}g, Sel ${"%.1f".format(e.saltGrams)}g, Nutri-Score ${e.nutriScore.grade}"
+                }
+                "[${mealType.labelFr} — $subKcal kcal, P ${subProt}g, Fibres ${subFiber}g]\n$itemsText"
+            }.joinToString("\n")
         }
+
+        val healthLabel = if (temporal.isToday) "Google Health aujourd'hui" else "Google Health ce jour-là"
         val healthLine = if (healthMetrics != null) {
-            "Google Health aujourd'hui : ${healthMetrics.steps} pas, ${healthMetrics.activeCaloriesBurned.roundToInt()} kcal actives brûlées" +
+            "$healthLabel : ${healthMetrics.steps} pas, ${healthMetrics.activeCaloriesBurned.roundToInt()} kcal actives brûlées" +
                 (healthMetrics.latestWeightKg?.let { ", poids ${"%.1f".format(it)} kg" } ?: "")
         } else {
-            "Google Health non connecté."
+            "Google Health non connecté ou sans mesure pour cette date."
         }
         val profileLine = bodyProfile?.let { p ->
             "Profil : ${p.ageYears} ans, ${if (p.isMale) "Homme" else "Femme"}, ${p.heightCm} cm, poids actuel ${"%.1f".format(latestWeight?.weightKg ?: p.currentWeightKg)} kg (cible ${"%.1f".format(p.targetWeightKg)} kg), activité ${p.activityLevel.labelFr}, objectif ${p.fitnessGoal.labelFr}" +
@@ -129,11 +144,13 @@ class GeminiCoachAdvisor @Inject constructor(
         } ?: "Aucune tension enregistrée récemment."
 
         return """
-            Données réelles du jour (${summary.date}) :
+            ${temporal.buildPromptTimeBlock(goals, summary)}
+
+            Données nutritionnelles de la journée consultée (${summary.date}) :
             - $profileLine
             - $bpLine
             - Série (streak) : ${streak.currentStreakDays} jour(s) (${streak.rankLabel})
-            - Calories : ${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal (reste ${(goals.caloriesKcal - summary.totalCalories).roundToInt()} kcal)
+            - Calories : ${summary.totalCalories.roundToInt()} / ${goals.caloriesKcal} kcal (écart ${(goals.caloriesKcal - summary.totalCalories).roundToInt()} kcal)
             - Protéines : ${summary.totalProtein.roundToInt()} / ${goals.proteinGrams} g
             - Glucides : ${summary.totalCarbs.roundToInt()} / ${goals.carbsGrams} g (sucres ${summary.totalSugars.roundToInt()} g)
             - Lipides : ${summary.totalFat.roundToInt()} / ${goals.fatGrams} g (saturés ${summary.totalSaturatedFat.roundToInt()} g)
@@ -141,8 +158,8 @@ class GeminiCoachAdvisor @Inject constructor(
             - Sel : ${"%.1f".format(summary.totalSalt)} g (repère OMS < 5 g/j)
             - Score nutritionnel : ${summary.qualityScore}/100
             - $healthLine
-            Repas saisis :
-            $mealsList
+            Détail des repas saisis :
+            $mealBreakdown
         """.trimIndent()
     }
 
@@ -308,13 +325,15 @@ class GeminiCoachAdvisor @Inject constructor(
     }
 
     /**
-     * Suggests 3 concrete meal/snack ideas tailored to remaining daily calories, protein, fiber & salt budget.
+     * Suggests 3 concrete meal/snack ideas tailored to remaining daily macros AND remaining meals ahead.
      */
     suspend fun suggestNextMeals(
         summary: DailySummary,
         goals: DailyGoals,
         mealLabelFr: String,
-        latestBp: HealthLogEntry? = null
+        latestBp: HealthLogEntry? = null,
+        targetMealType: MealType? = null,
+        temporal: CoachTemporalContext = CoachTemporalContextBuilder.build(summary)
     ): Result<MealSuggestionsResult> = runCatching {
         val settings = preferencesRepository.getSettings()
         val apiKey = settings.geminiApiKey.trim()
@@ -323,25 +342,57 @@ class GeminiCoachAdvisor @Inject constructor(
         }
         val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
 
-        val remKcal = (goals.caloriesKcal - summary.totalCalories).roundToInt().coerceAtLeast(180)
-        val remProt = (goals.proteinGrams - summary.totalProtein).roundToInt().coerceAtLeast(15)
-        val remFiber = (goals.fiberGrams - summary.totalFiber).roundToInt().coerceAtLeast(4)
-        val remSalt = (5.0 - summary.totalSalt).coerceAtLeast(0.3)
+        val rawRemKcal = (goals.caloriesKcal - summary.totalCalories).roundToInt().coerceAtLeast(180)
+        val rawRemProt = (goals.proteinGrams - summary.totalProtein).roundToInt().coerceAtLeast(15)
+        val rawRemFiber = (goals.fiberGrams - summary.totalFiber).roundToInt().coerceAtLeast(4)
+        val rawRemSalt = (5.0 - summary.totalSalt).coerceAtLeast(0.3)
+
+        // Share of remaining daily budget allocated to THIS specific meal so we leave room for subsequent meals!
+        val share = when {
+            temporal.isPastDay -> when (targetMealType) {
+                MealType.SNACK -> 0.15
+                MealType.BREAKFAST -> 0.25
+                else -> 0.35
+            }
+            targetMealType == MealType.SNACK && MealType.DINNER in temporal.expectedRemainingMeals -> 0.25
+            targetMealType == MealType.BREAKFAST && temporal.expectedRemainingMeals.size >= 2 -> 0.30
+            targetMealType == MealType.LUNCH && MealType.DINNER in temporal.expectedRemainingMeals -> 0.50
+            else -> temporal.nextMealBudgetShare
+        }
+
+        val targetKcal = (rawRemKcal * share).roundToInt().coerceIn(160, 950)
+        val targetProt = (rawRemProt * share).roundToInt().coerceIn(12, 65)
+        val targetFiber = (rawRemFiber * share).roundToInt().coerceIn(3, 18)
+        val targetSalt = (rawRemSalt * share).coerceIn(0.2, 2.0)
+
+        val mealsAfterThis = if (temporal.isToday) {
+            temporal.expectedRemainingMeals.filter { it != targetMealType }
+        } else {
+            emptyList()
+        }
+        val pacingNote = if (mealsAfterThis.isNotEmpty()) {
+            "ATTENTION : il restera encore d'autres repas après celui-ci (${mealsAfterThis.joinToString(", ") { it.labelFr }}). Garde donc une marge confortable pour la suite et vise environ ~$targetKcal kcal et ~$targetProt g de protéines pour ce $mealLabelFr (sur $rawRemKcal kcal et $rawRemProt g restants sur la journée)."
+        } else {
+            "C'est le dernier repas majeur à calibrer sur le budget restant (~$targetKcal kcal, ~$targetProt g de protéines)."
+        }
 
         val prompt = """
             ${buildPersonaInstruction(settings.coachFlirtyMode)}
 
-            Propose exactement 3 idées concrètes, simples et réalistes pour le prochain repas ($mealLabelFr) en fonction de ce qu'il reste à l'utilisateur aujourd'hui :
-            - Calories restantes : ~$remKcal kcal
-            - Protéines manquantes : ~$remProt g
-            - Fibres manquantes : ~$remFiber g
-            - Marge de sel restante (objectif < 5g/j) : ${"%.1f".format(remSalt)} g
+            Il est actuellement ${temporal.formattedTimeFr} (${temporal.contextBadgeFr}).
+            Propose exactement 3 idées concrètes, simples, savoureuses et réalistes pour : $mealLabelFr.
+            $pacingNote
+            Objectifs ciblés pour CE repas :
+            - Calories visées : ~$targetKcal kcal (reste journée : $rawRemKcal kcal)
+            - Protéines visées : ~$targetProt g (manque journée : $rawRemProt g)
+            - Fibres visées : ~$targetFiber g (manque journée : $rawRemFiber g)
+            - Sel max pour ce repas : ~${"%.1f".format(targetSalt)} g (marge journée < 5g/j : ${"%.1f".format(rawRemSalt)} g)
             - Suivi tension artérielle : ${if (settings.bodyProfile.monitorsBloodPressure) "OUI (privilégie peu de sel, herbes/épices, légumes riches en potassium)" else "Non"}
             ${latestBp?.formattedBp?.let { "- Dernière tension : $it" } ?: ""}
 
             Réponds UNIQUEMENT en JSON valide respectant ce schéma exact :
             {
-              "coachIntro": "1 phrase punchy de Karim adaptée à ses macros restantes (sans le mot carré)",
+              "coachIntro": "1-2 phrases punchy de Karim qui mentionnent le moment de la journée et la place laissée aux repas suivants si applicable (sans le mot carré)",
               "suggestions": [
                 {
                   "title": "Nom appétissant du plat",
@@ -354,7 +405,7 @@ class GeminiCoachAdvisor @Inject constructor(
                   "fiberGrams": 9.0,
                   "saltGrams": 0.6,
                   "nutriScore": "A",
-                  "karimNote": "Pourquoi ce plat colle pile à ton objectif du soir"
+                  "karimNote": "Pourquoi ce plat colle pile à ton moment de la journée et tes objectifs"
                 }
               ]
             }
@@ -381,7 +432,7 @@ class GeminiCoachAdvisor @Inject constructor(
         val cleanJson = rawText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val parsed = json.decodeFromString<MealSuggestionsResponse>(cleanJson)
         MealSuggestionsResult(
-            coachIntro = parsed.coachIntro.ifBlank { "Voici 3 options taillées sur tes macros restantes." },
+            coachIntro = parsed.coachIntro.ifBlank { "Voici 3 options taillées sur ton moment de la journée et tes macros." },
             suggestions = parsed.suggestions
         )
     }
@@ -393,21 +444,42 @@ class GeminiCoachAdvisor @Inject constructor(
         healthMetrics: DailyHealthMetrics?,
         bodyProfile: UserBodyProfile? = null,
         latestWeight: HealthLogEntry? = null,
-        latestBp: HealthLogEntry? = null
+        latestBp: HealthLogEntry? = null,
+        temporal: CoachTemporalContext = CoachTemporalContextBuilder.build(summary)
     ): Result<String> = runCatching {
         val settings = preferencesRepository.getSettings()
         val apiKey = settings.geminiApiKey.trim()
         require(apiKey.isNotBlank()) {
-            "Ajoute ta clé gratuite Google AI Studio dans Réglages pour discuter avec Karim !"
+            "Ajoute ta clé gratuite Google AI Studio dans Réglages pour recevoir l'analyse IA de Karim !"
         }
         val model = settings.geminiModel.trim().ifBlank { "gemini-3.5-flash-lite" }
+
+        val taskDirective = when (temporal.dayRelation) {
+            DayRelation.YESTERDAY, DayRelation.PAST_DAY -> {
+                val dayRef = if (temporal.dayRelation == DayRelation.YESTERDAY) "d'hier (${temporal.formattedDateFr})" else "du ${temporal.formattedDateFr}"
+                """
+                    Rédige le bilan complet et soigné de la journée $dayRef en 3 courts paragraphes bien séparés par un saut de ligne (pas de ** ni de ###, français naturel et fluide) :
+                    1) Verdict de cette journée passée (ce qui a bien tourné, chiffré et au passé).
+                    2) Point nutritionnel clé à corriger sur ce jour-là avec une courte explication biologique/sportive (protéines, fibres, sucres, lipides, ou sel si tension surveillée).
+                    3) Leçon concrète à appliquer aujourd'hui ou demain (aliments ou réflexe précis).
+                """.trimIndent()
+            }
+            DayRelation.TODAY -> {
+                """
+                    Rédige un point d'étape soigné adapté à l'heure exacte (${temporal.formattedTimeFr}, ${temporal.dayPhase.labelFr}) en 3 courts paragraphes bien séparés par un saut de ligne (pas de ** ni de ###, français naturel et fluide) :
+                    1) Où tu en es à ${temporal.formattedTimeFr} : évalue le rythme réel par rapport aux repas déjà saisis (${temporal.loggedMealsSummaryFr}) en gardant bien en tête les repas encore à venir (${temporal.remainingMealsSummaryFr}). Ne reproche jamais un total partiel qui est normal pour cette heure !
+                    2) Point d'attention nutritionnel précis avec le POURQUOI biologique/sportif (protéines, fibres, glycémie, bons lipides, ou sel/potassium si suivi tension).
+                    3) Plan d'action concret et chiffré pour la suite de la journée (exemples d'aliments/grammes adaptés au budget restant et aux repas qu'il reste à faire).
+                """.trimIndent()
+            }
+        }
 
         val prompt = """
             ${buildPersonaInstruction(settings.coachFlirtyMode)}
 
-            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp)}
+            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp, temporal)}
 
-            Rédige un débrief clair en 3 à 5 phrases : 1 point fort nutritionnel précis, 1 explication pédagogique sur ce qui manque ou déséquilibre (protéines, fibres, sucres, lipides, ou sel si tension surveillée), et 1 action concrète pour le prochain repas ou entraînement. Pas de markdown.
+            $taskDirective
         """.trimIndent()
 
         val payload = buildJsonObject {
@@ -421,8 +493,8 @@ class GeminiCoachAdvisor @Inject constructor(
                 )
             }
             putJsonObject("generationConfig") {
-                put("temperature", 0.75)
-                put("maxOutputTokens", 420)
+                put("temperature", 0.72)
+                put("maxOutputTokens", 760)
             }
         }
 
@@ -438,7 +510,8 @@ class GeminiCoachAdvisor @Inject constructor(
         healthMetrics: DailyHealthMetrics?,
         bodyProfile: UserBodyProfile? = null,
         latestWeight: HealthLogEntry? = null,
-        latestBp: HealthLogEntry? = null
+        latestBp: HealthLogEntry? = null,
+        temporal: CoachTemporalContext = CoachTemporalContextBuilder.build(summary)
     ): Result<String> = runCatching {
         val settings = preferencesRepository.getSettings()
         val apiKey = settings.geminiApiKey.trim()
@@ -450,10 +523,10 @@ class GeminiCoachAdvisor @Inject constructor(
         val systemText = """
             ${buildPersonaInstruction(settings.coachFlirtyMode)}
 
-            Contexte nutrition, poids, tension & activité en temps réel de l'utilisateur :
-            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp)}
+            Contexte nutrition, poids, tension, heure actuelle & activité de l'utilisateur :
+            ${buildContextBlock(summary, goals, streak, healthMetrics, bodyProfile ?: settings.bodyProfile, latestWeight, latestBp, temporal)}
 
-            Réponds directement à sa question en 2 à 6 phrases claires, concrètes et pédagogiques (propose des grammes, aliments précis ou conseils sportifs adaptés à ses vrais chiffres du jour quand c'est pertinent). Pas de formatage markdown lourd (évite les ** et ###).
+            Réponds directement à sa question en 2 à 6 phrases claires, concrètes et pédagogiques (propose des grammes, aliments précis ou conseils sportifs adaptés à la journée consultée et à l'heure actuelle quand c'est pertinent). Pas de formatage markdown lourd (évite les ** et ###).
         """.trimIndent()
 
         val payload = buildJsonObject {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,15 +25,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.bouffetrack.R
@@ -59,6 +65,7 @@ import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.CoachRewardStatus
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.theme.CoralFlame
+import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
 import app.bouffetrack.ui.theme.OnVoltLime
 import app.bouffetrack.ui.theme.SolarAmber
@@ -367,11 +374,12 @@ fun CoachVideoRewardDialog(
                     }
                 }
 
-                // True native 16:9 Cinema Frame (zero distortion, zero background clutter!)
+                // True native 16:9 Cinema Frame for videos, or crisp editorial 4:3 frame for unlocked photos
+                val frameRatio = if (scene.videoRes != null) 16f / 9f else 4f / 3f
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(frameRatio)
                         .clip(RoundedCornerShape(22.dp))
                         .background(Color(0xFF070A09))
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
@@ -380,7 +388,8 @@ fun CoachVideoRewardDialog(
                         painter = painterResource(id = scene.drawableRes),
                         contentDescription = scene.labelFr,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter
                     )
                     scene.videoRes?.let { resId ->
                         LoopingRawVideoBackground(
@@ -400,6 +409,34 @@ fun CoachVideoRewardDialog(
                                 )
                             )
                     )
+                    // Media type badge (Clip 16:9 vs Photo)
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp),
+                        shape = RoundedCornerShape(100.dp),
+                        color = Color(0xCC0A0D0C),
+                        border = BorderStroke(1.dp, VoltLime.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (scene.videoRes != null) Icons.Default.PlayArrow else Icons.Default.Photo,
+                                contentDescription = null,
+                                tint = VoltLime,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (scene.videoRes != null) "CLIP 16:9" else "PHOTO HD",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = VoltLime
+                            )
+                        }
+                    }
                 }
 
                 // Reward title + Karim's quote
@@ -848,5 +885,322 @@ private fun RewardSceneCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Full-size comfortable reader dialog for Coach Karim's advice (never redirects to chat).
+ * Shows the temporal context (day, time, logged vs upcoming meals), key macros, and the complete
+ * untruncated advice in large readable typography with an inline "Actualiser IA" action.
+ */
+@Composable
+fun CoachAdviceReaderDialog(
+    scene: CoachScene,
+    coachName: String,
+    mood: CoachMood,
+    contextBadge: String,
+    focusBadge: String,
+    isAiGenerated: Boolean,
+    adviceText: String,
+    loggedMealsLabel: String,
+    remainingMealsLabel: String,
+    isToday: Boolean,
+    caloriesLabel: String,
+    proteinLabel: String,
+    fiberLabel: String,
+    saltLabel: String,
+    isLoadingAi: Boolean,
+    aiError: String?,
+    hasApiKey: Boolean,
+    onRefreshAi: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = when (mood) {
+        CoachMood.STRICT -> CoralFlame
+        CoachMood.FIRE -> SolarAmber
+        CoachMood.PROUD -> MintSpark
+        CoachMood.DEFAULT -> VoltLime
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+            shadowElevation = 20.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                // Header banner with portrait + temporal context + close button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(132.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = scene.drawableRes),
+                        contentDescription = coachName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopEnd
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to Color(0xF50A0E0C),
+                                    0.58f to Color(0xD80A0E0C),
+                                    1.0f to Color(0x400A0E0C)
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.7f to Color(0x550A0E0C),
+                                    1.0f to MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            )
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = accent.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = contextBadge.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = "Conseils de $coachName",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (isAiGenerated) "Analyse IA Gemini · $focusBadge" else "Bilan instantané · $focusBadge",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.82f)
+                            )
+                        }
+
+                        Surface(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                            color = Color(0xCC111815)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Fermer",
+                                tint = Color.White,
+                                modifier = Modifier.padding(8.dp).size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Scrollable body: meal pacing + macros + large readable advice text
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Context card (meals logged vs remaining + key numbers)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                ReaderStatPill("Calories", caloriesLabel, MaterialTheme.colorScheme.primary)
+                                ReaderStatPill("Protéines", proteinLabel, ElectricCyan)
+                                ReaderStatPill("Fibres", fiberLabel, MintSpark)
+                                ReaderStatPill("Sel", saltLabel, SolarAmber)
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "Repas saisis : $loggedMealsLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isToday) {
+                                Text(
+                                    text = "À venir aujourd'hui : $remainingMealsLabel",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent
+                                )
+                            } else {
+                                Text(
+                                    text = "Journée passée et clôturée — bilan rétrospectif.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Large comfortable advice text (split cleanly into paragraphs)
+                    val paragraphs = adviceText
+                        .split(Regex("\\n\\s*\\n"))
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (paragraphs.isEmpty()) {
+                                Text(
+                                    text = adviceText,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 26.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            } else {
+                                paragraphs.forEach { paragraph ->
+                                    Text(
+                                        text = paragraph,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontSize = 17.sp,
+                                            lineHeight = 26.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    aiError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+
+                // Footer buttons: Refresh AI analysis + Close (never opens chat!)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onRefreshAi,
+                            enabled = !isLoadingAi && hasApiKey,
+                            shape = RoundedCornerShape(100.dp),
+                            modifier = Modifier.weight(1.15f)
+                        ) {
+                            if (isLoadingAi) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Analyse…", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (isAiGenerated) "Actualiser IA" else "Analyse IA",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(100.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = VoltLime,
+                                contentColor = OnVoltLime
+                            ),
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Text("Fermer", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderStatPill(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Black,
+            color = color
+        )
     }
 }

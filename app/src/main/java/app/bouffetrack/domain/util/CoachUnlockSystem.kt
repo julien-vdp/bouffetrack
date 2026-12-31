@@ -6,8 +6,8 @@ import app.bouffetrack.domain.model.DailySummary
 import kotlin.math.roundToInt
 
 /**
- * Gamified Coach Karim unlockable scenes & challenges.
- * Base coach scenes are always available; all 6 special athletic/lifestyle scenes unlock on real progress!
+ * Gamified Coach Karim unlockable photo & video scenes.
+ * Every scene can be unlocked through concrete achievements during the day (and stays saved in the collection).
  */
 enum class CoachRewardId(
     val storageKey: String,
@@ -15,64 +15,81 @@ enum class CoachRewardId(
     val badgeFr: String,
     val challengeShortFr: String,
     val teaserTauntFr: String,
-    val hasArtworkReady: Boolean
+    val hasArtworkReady: Boolean,
+    val hasVideoClip: Boolean = false
 ) {
+    KITCHEN_APRON(
+        storageKey = "KITCHEN_APRON",
+        titleFr = "Chef en tablier (cuisine)",
+        badgeFr = "Cuisine · Photo",
+        challengeShortFr = "2 repas notés dans la journée (ou 3 Photo IA / 2 repas types)",
+        teaserTauntFr = "Note 2 repas dans ta journée (ou 2 repas types) et je passe derrière les fourneaux en tablier.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
     SHOWER(
         storageKey = "SHOWER",
-        titleFr = "Sortie de douche (torse nu)",
-        badgeFr = "Vestiaire · Bonus",
-        challengeShortFr = "Protéines ≥ 85% aujourd'hui ou 3 jours suivis",
-        teaserTauntFr = "Tiens tes protéines ou enchaîne 3 jours et tu verras la sortie de douche.",
-        hasArtworkReady = true
+        titleFr = "Sortie de douche",
+        badgeFr = "Vestiaire · Clip 16:9",
+        challengeShortFr = "Protéines ≥ 85% du jour (ou série de 3 jours)",
+        teaserTauntFr = "Tiens tes protéines du jour (85%) ou enchaîne 3 jours pour débloquer le clip sortie de douche.",
+        hasArtworkReady = true,
+        hasVideoClip = true
     ),
     FOOTBALL(
         storageKey = "FOOTBALL",
         titleFr = "Retour de foot (en sueur)",
-        badgeFr = "Après-match · Bonus",
-        challengeShortFr = "≥ 6 000 pas / 250 kcal actives OU Score ≥ 80/100",
-        teaserTauntFr = "Bouge-toi (6 000 pas) ou claque un score nutrition ≥ 80 et je reviens du terrain en sueur.",
-        hasArtworkReady = true
+        badgeFr = "Terrain · Clip 16:9",
+        challengeShortFr = "Score nutrition ≥ 80/100 OU ≥ 6 000 pas / 250 kcal actives",
+        teaserTauntFr = "Claque un score ≥ 80/100 aujourd'hui ou bouge (6 000 pas) et je reviens du terrain en sueur.",
+        hasArtworkReady = true,
+        hasVideoClip = true
     ),
     RUNNING_SWEAT(
         storageKey = "RUNNING_SWEAT",
         titleFr = "Retour de footing (t-shirt lancé)",
-        badgeFr = "Footing · Bonus",
-        challengeShortFr = "≥ 8 000 pas ou ≥ 300 kcal actives (Google Health)",
-        teaserTauntFr = "Envoie un bon footing (8 000 pas ou 300 kcal actives) et je balance mon t-shirt sur la caméra.",
-        hasArtworkReady = true
+        badgeFr = "Footing · Clip 16:9",
+        challengeShortFr = "≥ 8 000 pas / 300 kcal actives OU 3 repas maîtrisés (≤ 110% kcal)",
+        teaserTauntFr = "Fais un bon footing (8 000 pas) ou boucle 3 repas propres dans tes calories et je balance le t-shirt.",
+        hasArtworkReady = true,
+        hasVideoClip = true
     ),
     GYM_SHIRTLESS(
         storageKey = "GYM_SHIRTLESS",
         titleFr = "Torse nu à la salle",
-        badgeFr = "Salle · Bonus",
-        challengeShortFr = "Série de 5 jours d'affilée (streak 🔥 5j)",
-        teaserTauntFr = "5 jours de régularité non-stop et je te retrouve torse nu devant les haltères.",
-        hasArtworkReady = true
-    ),
-    KITCHEN_APRON(
-        storageKey = "KITCHEN_APRON",
-        titleFr = "Chef en tablier (cuisine)",
-        badgeFr = "Cuisine · Bonus",
-        challengeShortFr = "3 plats Photo IA ou 2 repas enregistrés",
-        teaserTauntFr = "Prends 3 plats en Photo IA ou sauvegarde 2 repas types pour me voir cuisiner en tablier.",
-        hasArtworkReady = true
+        badgeFr = "Salle · Photo",
+        challengeShortFr = "Objectif protéines ≥ 95% aujourd'hui OU série de 5 jours",
+        teaserTauntFr = "Atteins 95% de tes protéines aujourd'hui ou 5 jours d'affilée et je te retrouve devant les haltères.",
+        hasArtworkReady = true,
+        hasVideoClip = false
     ),
     RECOVERY_NIGHT(
         storageKey = "RECOVERY_NIGHT",
         titleFr = "Détente post-training",
-        badgeFr = "Récup · Bonus",
-        challengeShortFr = "Fibres ≥ 25 g et Score Nutrition ≥ 85/100",
+        badgeFr = "Soirée · Photo",
+        challengeShortFr = "Fibres ≥ 25 g et Score Nutrition ≥ 85/100 dans la journée",
         teaserTauntFr = "Fibres au top (25 g+) + score 85/100 : soirée chill bien méritée.",
-        hasArtworkReady = true
+        hasArtworkReady = true,
+        hasVideoClip = false
     )
 }
 
 data class CoachRewardStatus(
     val reward: CoachRewardId,
+    /** Unlocked in the permanent collection (either previously or earned today). */
     val isUnlocked: Boolean,
+    /** Unlocked specifically by achievements on the currently inspected day. */
+    val isUnlockedForDay: Boolean,
+    /** Newly added to the permanent collection right now. */
     val unlockedNow: Boolean,
+    /** Collection-level progress (1f once permanently unlocked). */
     val progress: Float,
-    val progressLabel: String
+    /** Collection-level progress label. */
+    val progressLabel: String,
+    /** Live progress on the currently inspected day (resets every day for fresh daily challenges). */
+    val dayProgress: Float,
+    /** Live progress label for the currently inspected day. */
+    val dayProgressLabel: String
 )
 
 data class CoachRewardsState(
@@ -82,10 +99,15 @@ data class CoachRewardsState(
     val unlockedIds: Set<CoachRewardId>
         get() = rewards.filter { it.isUnlocked }.map { it.reward }.toSet()
 
+    val dayUnlockedIds: Set<CoachRewardId>
+        get() = rewards.filter { it.isUnlockedForDay }.map { it.reward }.toSet()
+
     val unlockedCount: Int get() = unlockedIds.size
+    val dayUnlockedCount: Int get() = dayUnlockedIds.size
     val totalCount: Int get() = rewards.size
 
     fun isUnlocked(id: CoachRewardId): Boolean = id in unlockedIds
+    fun isUnlockedForDay(id: CoachRewardId): Boolean = id in dayUnlockedIds
 }
 
 object CoachUnlockSystem {
@@ -100,18 +122,35 @@ object CoachUnlockSystem {
         persistedUnlockedKeys: Set<String>
     ): CoachRewardsState {
         val proteinTarget = (goals.proteinGrams * 0.85).coerceAtLeast(50.0)
+        val proteinFullTarget = (goals.proteinGrams * 0.95).coerceAtLeast(60.0)
         val steps = healthMetrics?.steps ?: 0L
         val activeBurned = healthMetrics?.activeCaloriesBurned ?: 0.0
         val hasEntries = summary.entries.isNotEmpty()
+        val distinctMealsLogged = summary.entries.map { it.mealType }.distinct().size
+        val caloriesInControl = hasEntries && summary.totalCalories <= goals.caloriesKcal * 1.10
 
         val statuses = CoachRewardId.entries.map { reward ->
             val alreadyPersisted = reward.storageKey in persistedUnlockedKeys
-            val (earnedNow, rawProgress, label) = when (reward) {
+            val (earnedForDay, rawDayProgress, rawDayLabel) = when (reward) {
+                CoachRewardId.KITCHEN_APRON -> {
+                    val mealsRatio = (distinctMealsLogged / 2f).coerceIn(0f, 1f)
+                    val photoRatio = (aiPhotoDishesCount / 3f).coerceIn(0f, 1f)
+                    val savedRatio = (savedMealsCount / 2f).coerceIn(0f, 1f)
+                    val met = distinctMealsLogged >= 2 || aiPhotoDishesCount >= 3 || savedMealsCount >= 2
+                    val text = when {
+                        distinctMealsLogged >= 2 -> "$distinctMealsLogged repas notés ce jour ✓"
+                        savedRatio >= mealsRatio && savedMealsCount > 0 -> "Repas enregistrés : $savedMealsCount / 2"
+                        photoRatio > mealsRatio && aiPhotoDishesCount > 0 -> "Plats Photo IA : $aiPhotoDishesCount / 3"
+                        else -> "Repas notés ce jour : $distinctMealsLogged / 2"
+                    }
+                    Triple(met, maxOf(mealsRatio, photoRatio, savedRatio), text)
+                }
+
                 CoachRewardId.SHOWER -> {
                     val protRatio = (summary.totalProtein / proteinTarget).toFloat().coerceIn(0f, 1f)
                     val daysRatio = (maxOf(streak.currentStreakDays, streak.totalLoggedDays) / 3f).coerceIn(0f, 1f)
                     val met = summary.totalProtein >= proteinTarget || streak.currentStreakDays >= 3 || streak.totalLoggedDays >= 3
-                    val text = if (protRatio >= daysRatio) {
+                    val text = if (protRatio >= daysRatio || hasEntries) {
                         "Protéines : ${summary.totalProtein.roundToInt()} / ${proteinTarget.roundToInt()} g"
                     } else {
                         "Régularité : ${maxOf(streak.currentStreakDays, streak.totalLoggedDays)} / 3 jours"
@@ -135,31 +174,29 @@ object CoachUnlockSystem {
                 CoachRewardId.RUNNING_SWEAT -> {
                     val stepsRatio = (steps / 8000f).coerceIn(0f, 1f)
                     val burnRatio = (activeBurned / 300.0).toFloat().coerceIn(0f, 1f)
-                    val met = steps >= 8000L || activeBurned >= 300.0
-                    val text = if (burnRatio > stepsRatio) {
-                        "Actives : ${activeBurned.roundToInt()} / 300 kcal"
-                    } else {
-                        "Footing / marche : $steps / 8 000 pas"
+                    val controlledMealsRatio = if (caloriesInControl) (distinctMealsLogged / 3f).coerceIn(0f, 1f) else 0f
+                    val met = steps >= 8000L || activeBurned >= 300.0 || (distinctMealsLogged >= 3 && caloriesInControl)
+                    val text = when {
+                        burnRatio >= stepsRatio && burnRatio >= controlledMealsRatio && activeBurned > 0.0 ->
+                            "Actives : ${activeBurned.roundToInt()} / 300 kcal"
+                        stepsRatio >= controlledMealsRatio && steps > 0L ->
+                            "Footing / marche : $steps / 8 000 pas"
+                        else ->
+                            "Repas maîtrisés ce jour : $distinctMealsLogged / 3"
                     }
-                    Triple(met, maxOf(stepsRatio, burnRatio), text)
+                    Triple(met, maxOf(stepsRatio, burnRatio, controlledMealsRatio), text)
                 }
 
                 CoachRewardId.GYM_SHIRTLESS -> {
-                    val ratio = (streak.currentStreakDays / 5f).coerceIn(0f, 1f)
-                    val met = streak.currentStreakDays >= 5
-                    Triple(met, ratio, "Série en cours : ${streak.currentStreakDays} / 5 jours")
-                }
-
-                CoachRewardId.KITCHEN_APRON -> {
-                    val photoRatio = (aiPhotoDishesCount / 3f).coerceIn(0f, 1f)
-                    val savedRatio = (savedMealsCount / 2f).coerceIn(0f, 1f)
-                    val met = aiPhotoDishesCount >= 3 || savedMealsCount >= 2
-                    val text = if (savedRatio >= photoRatio) {
-                        "Repas enregistrés : $savedMealsCount / 2"
+                    val protRatio = (summary.totalProtein / proteinFullTarget).toFloat().coerceIn(0f, 1f)
+                    val streakRatio = (streak.currentStreakDays / 5f).coerceIn(0f, 1f)
+                    val met = summary.totalProtein >= proteinFullTarget || streak.currentStreakDays >= 5
+                    val text = if (protRatio >= streakRatio && hasEntries) {
+                        "Protéines : ${summary.totalProtein.roundToInt()} / ${proteinFullTarget.roundToInt()} g"
                     } else {
-                        "Plats Photo IA : $aiPhotoDishesCount / 3"
+                        "Série en cours : ${streak.currentStreakDays} / 5 jours"
                     }
-                    Triple(met, maxOf(photoRatio, savedRatio), text)
+                    Triple(met, maxOf(protRatio, streakRatio), text)
                 }
 
                 CoachRewardId.RECOVERY_NIGHT -> {
@@ -176,10 +213,13 @@ object CoachUnlockSystem {
 
             CoachRewardStatus(
                 reward = reward,
-                isUnlocked = alreadyPersisted || earnedNow,
-                unlockedNow = earnedNow && !alreadyPersisted,
-                progress = if (alreadyPersisted || earnedNow) 1f else rawProgress,
-                progressLabel = if (alreadyPersisted || earnedNow) "Défi validé ✓" else label
+                isUnlocked = alreadyPersisted || earnedForDay,
+                isUnlockedForDay = earnedForDay,
+                unlockedNow = earnedForDay && !alreadyPersisted,
+                progress = if (alreadyPersisted || earnedForDay) 1f else rawDayProgress,
+                progressLabel = if (alreadyPersisted || earnedForDay) "Défi validé ✓" else rawDayLabel,
+                dayProgress = if (earnedForDay) 1f else rawDayProgress,
+                dayProgressLabel = if (earnedForDay) "Réussi sur cette journée ✓" else rawDayLabel
             )
         }
 

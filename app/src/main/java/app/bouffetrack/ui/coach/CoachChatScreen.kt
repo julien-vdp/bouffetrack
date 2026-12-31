@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AssistChip
@@ -67,6 +68,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.ui.components.CoachAdviceReaderDialog
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachTrophyGallerySheet
 import app.bouffetrack.ui.components.CoachVideoRewardDialog
@@ -76,15 +78,8 @@ import app.bouffetrack.ui.theme.MintSpark
 import app.bouffetrack.ui.theme.OnVoltLime
 import app.bouffetrack.ui.theme.SolarAmber
 import app.bouffetrack.ui.theme.VoltLime
+import java.util.Locale
 import kotlin.math.roundToInt
-
-private val QUICK_PROMPTS = listOf(
-    "Analyse ma journée",
-    "Idée dîner riche en protéines",
-    "Quoi manger après le sport ?",
-    "Comment monter mes fibres ?",
-    "Collation saine ~200 kcal ?"
-)
 
 @Composable
 fun CoachChatScreen(
@@ -96,8 +91,10 @@ fun CoachChatScreen(
     var inputText by remember { mutableStateOf("") }
     var pinnedScene by remember { mutableStateOf<CoachScene?>(null) }
     var showTrophyGallery by remember { mutableStateOf(false) }
+    var showAdviceReader by remember { mutableStateOf(false) }
     var playingVideoScene by remember { mutableStateOf<CoachScene?>(null) }
     val listState = rememberLazyListState()
+    val quickPrompts = remember(state.temporal) { state.temporal.quickChatPrompts() }
 
     val unlockedScenes = remember(state.rewards.unlockedIds) {
         CoachScene.unlockedScenes(state.rewards.unlockedIds)
@@ -367,19 +364,46 @@ fun CoachChatScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    text = "Conseil du jour · ${state.focusBadge}",
+                                    text = "${state.temporal.contextBadgeFr} · ${state.focusBadge}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Text(
-                                text = "🔥 ${state.streak.currentStreakDays}j",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    onClick = { showAdviceReader = true },
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.OpenInFull,
+                                            contentDescription = "Lire en grand",
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "Agrandir",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "🔥 ${state.streak.currentStreakDays}j",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         Text(
@@ -487,7 +511,7 @@ fun CoachChatScreen(
             }
         }
 
-        // Quick-prompt chips (Sport & Nutrition)
+        // Quick-prompt chips (contextualized to day & time of day)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -495,7 +519,7 @@ fun CoachChatScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            QUICK_PROMPTS.forEach { prompt ->
+            quickPrompts.forEach { prompt ->
                 AssistChip(
                     onClick = { viewModel.sendMessage(prompt) },
                     enabled = !state.isSending && state.hasApiKey,
@@ -558,6 +582,33 @@ fun CoachChatScreen(
                 }
             }
         }
+    }
+
+    if (showAdviceReader) {
+        CoachAdviceReaderDialog(
+            scene = currentScene,
+            coachName = if (state.flirtyMode) "Coach Karim" else "Coach Nutrition",
+            mood = state.mood,
+            contextBadge = state.temporal.contextBadgeFr,
+            focusBadge = state.focusBadge,
+            isAiGenerated = false,
+            adviceText = state.dailyTip,
+            loggedMealsLabel = state.temporal.loggedMealsSummaryFr,
+            remainingMealsLabel = state.temporal.remainingMealsSummaryFr,
+            isToday = state.temporal.isToday,
+            caloriesLabel = "${state.summary.totalCalories.roundToInt()}/${state.goals.caloriesKcal}",
+            proteinLabel = "${state.summary.totalProtein.roundToInt()}/${state.goals.proteinGrams}g",
+            fiberLabel = "${state.summary.totalFiber.roundToInt()}/${state.goals.fiberGrams}g",
+            saltLabel = "${"%.1f".format(Locale.FRANCE, state.summary.totalSalt)}g",
+            isLoadingAi = state.isSending,
+            aiError = state.error,
+            hasApiKey = state.hasApiKey,
+            onRefreshAi = {
+                showAdviceReader = false
+                viewModel.requestDailyDebrief()
+            },
+            onDismiss = { showAdviceReader = false }
+        )
     }
 
     if (showTrophyGallery) {
