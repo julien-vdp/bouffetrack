@@ -143,7 +143,10 @@ fun CoachHubScreen(
     ) {
         val dayIds = state.rewards.dayUnlockedIds
         when {
+            CoachRewardId.MIRROR_FLEX in dayIds -> CoachScene.FLEX
             CoachRewardId.HAMMAM_STEAM in dayIds -> CoachScene.HAMMAM
+            CoachRewardId.SOFA_TEASE in dayIds -> CoachScene.SOFA
+            CoachRewardId.BEDROOM_STRETCH in dayIds -> CoachScene.STRETCH
             CoachRewardId.PULLUPS_PARK in dayIds -> CoachScene.PULLUPS
             CoachRewardId.BOXING_RING in dayIds -> CoachScene.BOXING
             CoachRewardId.RECOVERY_NIGHT in dayIds -> CoachScene.RECOVERY
@@ -151,6 +154,7 @@ fun CoachHubScreen(
             CoachRewardId.FOOTBALL in dayIds -> CoachScene.FOOTBALL
             CoachRewardId.GYM_SHIRTLESS in dayIds -> CoachScene.GYM
             CoachRewardId.POOL_SWIM in dayIds -> CoachScene.POOL
+            CoachRewardId.MORNING_COFFEE in dayIds -> CoachScene.MORNING
             CoachRewardId.SHOWER in dayIds -> CoachScene.SHOWER
             CoachRewardId.KITCHEN_APRON in dayIds -> CoachScene.KITCHEN
             else -> coachSceneForMood(state.mood)

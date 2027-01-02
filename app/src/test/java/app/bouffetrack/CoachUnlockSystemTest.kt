@@ -206,5 +206,83 @@ class CoachUnlockSystemTest {
         assertTrue(result.isUnlockedForDay(CoachRewardId.PULLUPS_PARK))
         assertTrue(result.isUnlockedForDay(CoachRewardId.POOL_SWIM))
         assertTrue(result.isUnlockedForDay(CoachRewardId.HAMMAM_STEAM))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.MORNING_COFFEE))
+    }
+
+    @Test
+    fun playfulBoxerScenesUnlockOnBreakfastFlexSofaAndFourMeals() {
+        val goals = DailyGoals(caloriesKcal = 2000, proteinGrams = 120)
+        val entries = listOf(
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 1L,
+                mealType = MealType.BREAKFAST,
+                foodName = "Omelette & avoine",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 280.0,
+                caloriesKcal = 450.0,
+                proteinGrams = 32.0,
+                carbsGrams = 42.0,
+                fatGrams = 14.0,
+                fiberGrams = 8.0,
+                saltGrams = 0.7
+            ),
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 2L,
+                mealType = MealType.LUNCH,
+                foodName = "Dinde quinoa brocolis",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 400.0,
+                caloriesKcal = 620.0,
+                proteinGrams = 48.0,
+                carbsGrams = 60.0,
+                fatGrams = 14.0,
+                fiberGrams = 10.0,
+                saltGrams = 1.0
+            ),
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 3L,
+                mealType = MealType.SNACK,
+                foodName = "Skyr & amandes",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 200.0,
+                caloriesKcal = 240.0,
+                proteinGrams = 24.0,
+                carbsGrams = 12.0,
+                fatGrams = 10.0,
+                fiberGrams = 4.0,
+                saltGrams = 0.2
+            ),
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 4L,
+                mealType = MealType.DINNER,
+                foodName = "Cabillaud lentilles légumes",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 380.0,
+                caloriesKcal = 550.0,
+                proteinGrams = 42.0,
+                carbsGrams = 55.0,
+                fatGrams = 10.0,
+                fiberGrams = 12.0,
+                saltGrams = 0.9
+            )
+        )
+        val summary = NutritionQualityCalculator.summarize("2027-01-02", entries, goals)
+        val result = CoachUnlockSystem.evaluate(
+            summary = summary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 3, totalLoggedDays = 5),
+            healthMetrics = DailyHealthMetrics(date = "2027-01-02", steps = 12500L, activeCaloriesBurned = 460.0),
+            savedMealsCount = 1,
+            aiPhotoDishesCount = 1,
+            persistedUnlockedKeys = emptySet()
+        )
+        assertTrue(result.isUnlockedForDay(CoachRewardId.MORNING_COFFEE))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.BEDROOM_STRETCH))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.MIRROR_FLEX))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.SOFA_TEASE))
     }
 }

@@ -3,6 +3,7 @@ package app.bouffetrack.domain.util
 import app.bouffetrack.domain.model.DailyGoals
 import app.bouffetrack.domain.model.DailyHealthMetrics
 import app.bouffetrack.domain.model.DailySummary
+import app.bouffetrack.domain.model.MealType
 import kotlin.math.roundToInt
 
 /**
@@ -105,6 +106,42 @@ enum class CoachRewardId(
         badgeFr = "Hammam · Photo HD",
         challengeShortFr = "Score nutrition ≥ 90/100 dans la journée OU série de 10 jours",
         teaserTauntFr = "Journée d'élite (score ≥ 90/100) ou 10 jours d'affilée : tu gagnes ta place au hammam avec moi.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    MORNING_COFFEE(
+        storageKey = "MORNING_COFFEE",
+        titleFr = "Réveil café (en caleçon)",
+        badgeFr = "Matin · Photo HD",
+        challengeShortFr = "Petit-déjeuner ≥ 20 g de protéines OU 4 repas notés dans la journée",
+        teaserTauntFr = "Balance au moins 20 g de protéines dès le petit-déj et je te sers le café en caleçon.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    BEDROOM_STRETCH(
+        storageKey = "BEDROOM_STRETCH",
+        titleFr = "Étirement du matin (provoc')",
+        badgeFr = "Réveil · Photo HD",
+        challengeShortFr = "4 repas maîtrisés dans tes calories OU ≥ 12 000 pas",
+        teaserTauntFr = "Enchaîne 4 repas propres dans ta cible ou 12 000 pas et je m'étire au soleil juste pour toi.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    SOFA_TEASE(
+        storageKey = "SOFA_TEASE",
+        titleFr = "Canapé provocateur",
+        badgeFr = "Soirée · Photo HD",
+        challengeShortFr = "Dîner noté + Score ≥ 88/100 et calories ≤ 100 %",
+        teaserTauntFr = "Dîner propre, score ≥ 88/100 sans dépasser tes calories : je t'attends sur le canapé.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    MIRROR_FLEX(
+        storageKey = "MIRROR_FLEX",
+        titleFr = "Défi biceps (en caleçon)",
+        badgeFr = "Vestiaire · Photo HD",
+        challengeShortFr = "Protéines ≥ 110 % de ton objectif OU série de 14 jours",
+        teaserTauntFr = "Explose 110 % de tes protéines aujourd'hui ou tiens 14 jours d'affilée et je te montre mes biceps en caleçon.",
         hasArtworkReady = true,
         hasVideoClip = false
     )
@@ -308,6 +345,65 @@ object CoachUnlockSystem {
                         "Score nutrition : ${if (hasEntries) summary.qualityScore else 0} / 90"
                     }
                     Triple(met, maxOf(scoreRatio, streakRatio), text)
+                }
+
+                CoachRewardId.MORNING_COFFEE -> {
+                    val breakfastProtein = summary.entries
+                        .filter { it.mealType == MealType.BREAKFAST }
+                        .sumOf { it.proteinGrams }
+                    val breakfastRatio = (breakfastProtein / 20.0).toFloat().coerceIn(0f, 1f)
+                    val mealsRatio = (distinctMealsLogged / 4f).coerceIn(0f, 1f)
+                    val met = breakfastProtein >= 20.0 || distinctMealsLogged >= 4
+                    val text = if (breakfastRatio >= mealsRatio) {
+                        "Prot. petit-déj : ${breakfastProtein.roundToInt()} / 20 g"
+                    } else {
+                        "Repas notés ce jour : $distinctMealsLogged / 4"
+                    }
+                    Triple(met, maxOf(breakfastRatio, mealsRatio), text)
+                }
+
+                CoachRewardId.BEDROOM_STRETCH -> {
+                    val stepsRatio = (steps / 12000f).coerceIn(0f, 1f)
+                    val controlledAllFour = distinctMealsLogged >= 4 && caloriesInControl
+                    val mealsRatio = if (caloriesInControl) (distinctMealsLogged / 4f).coerceIn(0f, 1f) else 0f
+                    val met = controlledAllFour || steps >= 12000L
+                    val text = if (stepsRatio > mealsRatio && steps > 0L) {
+                        "Activité : $steps / 12 000 pas"
+                    } else {
+                        "Repas maîtrisés : $distinctMealsLogged / 4"
+                    }
+                    Triple(met, maxOf(stepsRatio, mealsRatio), text)
+                }
+
+                CoachRewardId.SOFA_TEASE -> {
+                    val hasDinner = summary.entries.any { it.mealType == MealType.DINNER }
+                    val withinBudget = hasEntries && summary.totalCalories <= goals.caloriesKcal.toDouble()
+                    val scoreRatio = if (hasEntries) (summary.qualityScore / 88f).coerceIn(0f, 1f) else 0f
+                    val met = hasDinner && withinBudget && summary.qualityScore >= 88
+                    val progressVal = if (met) {
+                        1f
+                    } else {
+                        (scoreRatio * 0.7f + if (hasDinner && withinBudget) 0.25f else 0f).coerceIn(0f, 0.95f)
+                    }
+                    val text = if (!hasDinner) {
+                        "Ajoute un dîner propre · Score ${if (hasEntries) summary.qualityScore else 0}/88"
+                    } else {
+                        "Dîner ✓ · Score ${summary.qualityScore}/88 · ${summary.totalCalories.roundToInt()}/${goals.caloriesKcal} kcal"
+                    }
+                    Triple(met, progressVal, text)
+                }
+
+                CoachRewardId.MIRROR_FLEX -> {
+                    val superProtTarget = (goals.proteinGrams * 1.10).coerceAtLeast(70.0)
+                    val protRatio = (summary.totalProtein / superProtTarget).toFloat().coerceIn(0f, 1f)
+                    val streakRatio = (streak.currentStreakDays / 14f).coerceIn(0f, 1f)
+                    val met = summary.totalProtein >= superProtTarget || streak.currentStreakDays >= 14
+                    val text = if (streakRatio > protRatio && streak.currentStreakDays >= 3) {
+                        "Série en cours : ${streak.currentStreakDays} / 14 jours"
+                    } else {
+                        "Protéines : ${summary.totalProtein.roundToInt()} / ${superProtTarget.roundToInt()} g"
+                    }
+                    Triple(met, maxOf(protRatio, streakRatio), text)
                 }
             }
 

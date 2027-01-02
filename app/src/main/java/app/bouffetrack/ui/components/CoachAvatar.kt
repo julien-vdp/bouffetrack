@@ -155,6 +155,34 @@ enum class CoachScene(
         moodTag = "Bonus Élite",
         rewardId = CoachRewardId.HAMMAM_STEAM,
         rewardQuoteFr = "Score d'élite validé. Viens décompresser dans la vapeur — quand tu bosses aussi proprement, je sais récompenser."
+    ),
+    MORNING(
+        drawableRes = R.drawable.img_coach_karim_morning,
+        labelFr = "Café du matin",
+        moodTag = "Bonus Réveil",
+        rewardId = CoachRewardId.MORNING_COFFEE,
+        rewardQuoteFr = "Haha, ça fait plaisir de te voir démarrer avec de vraies protéines ! Tiens, un café bien serré avant d'attaquer la journée."
+    ),
+    STRETCH(
+        drawableRes = R.drawable.img_coach_karim_stretch,
+        labelFr = "Étirement matin",
+        moodTag = "Bonus Provoc'",
+        rewardId = CoachRewardId.BEDROOM_STRETCH,
+        rewardQuoteFr = "Avoue que ça motive mieux qu'un réveil classique ! Journée super propre, continue sur ce rythme."
+    ),
+    SOFA(
+        drawableRes = R.drawable.img_coach_karim_sofa,
+        labelFr = "Canapé taquin",
+        moodTag = "Bonus Soirée",
+        rewardId = CoachRewardId.SOFA_TEASE,
+        rewardQuoteFr = "Alors, t'as tenu tes macros sans craquer ce soir ? Viens t'installer à côté, tu l'as bien mérité."
+    ),
+    FLEX(
+        drawableRes = R.drawable.img_coach_karim_flex,
+        labelFr = "Défi biceps",
+        moodTag = "Bonus Vestiaire",
+        rewardId = CoachRewardId.MIRROR_FLEX,
+        rewardQuoteFr = "110 % de protéines validés — clin d'œil oblige ! Garde cette discipline et tes bras vont vite parler autant que les miens."
     );
 
     companion object {
