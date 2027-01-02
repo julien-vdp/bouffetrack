@@ -88,6 +88,7 @@ import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.components.AddDishModalSheet
 import app.bouffetrack.ui.components.CalorieProgressRing
+import app.bouffetrack.ui.components.CoachRewardUnlockModal
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CompactMacroGauge
 import app.bouffetrack.ui.components.HealthLogModalSheet
@@ -128,6 +129,7 @@ fun TodayScreen(
     val suggestionsLoading by viewModel.suggestionsLoading.collectAsStateWithLifecycle()
     val suggestionsResult by viewModel.suggestionsResult.collectAsStateWithLifecycle()
     val suggestionsError by viewModel.suggestionsError.collectAsStateWithLifecycle()
+    val pendingRevealReward by viewModel.pendingRevealReward.collectAsStateWithLifecycle()
 
     val dateStr = state.selectedDate.toString()
     val isToday = state.selectedDate == LocalDate.now()
@@ -167,10 +169,19 @@ fun TodayScreen(
     ) {
         val dayIds = state.rewards.dayUnlockedIds
         when {
+            CoachRewardId.VALENTINE_ROSE in dayIds -> CoachScene.VALENTINE
+            CoachRewardId.MIRROR_FLEX in dayIds -> CoachScene.FLEX
+            CoachRewardId.HAMMAM_STEAM in dayIds -> CoachScene.HAMMAM
+            CoachRewardId.SOFA_TEASE in dayIds -> CoachScene.SOFA
+            CoachRewardId.BEDROOM_STRETCH in dayIds -> CoachScene.STRETCH
+            CoachRewardId.PULLUPS_PARK in dayIds -> CoachScene.PULLUPS
+            CoachRewardId.BOXING_RING in dayIds -> CoachScene.BOXING
             CoachRewardId.RECOVERY_NIGHT in dayIds -> CoachScene.RECOVERY
             CoachRewardId.RUNNING_SWEAT in dayIds -> CoachScene.RUNNING
             CoachRewardId.FOOTBALL in dayIds -> CoachScene.FOOTBALL
             CoachRewardId.GYM_SHIRTLESS in dayIds -> CoachScene.GYM
+            CoachRewardId.POOL_SWIM in dayIds -> CoachScene.POOL
+            CoachRewardId.MORNING_COFFEE in dayIds -> CoachScene.MORNING
             CoachRewardId.SHOWER in dayIds -> CoachScene.SHOWER
             CoachRewardId.KITCHEN_APRON in dayIds -> CoachScene.KITCHEN
             else -> coachSceneForMood(state.coach.mood)
@@ -668,6 +679,13 @@ fun TodayScreen(
             initialDiastolic = state.latestBpLog?.diastolicMmHg,
             onDismiss = { showHealthLogSheet = false },
             onSave = viewModel::logHealthMeasures
+        )
+    }
+
+    pendingRevealReward?.let { unlockedReward ->
+        CoachRewardUnlockModal(
+            reward = unlockedReward,
+            onDismiss = viewModel::dismissRevealReward
         )
     }
 }

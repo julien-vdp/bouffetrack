@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
@@ -70,17 +72,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.domain.util.CoachRewardRarity
 import app.bouffetrack.domain.util.CoachRewardStatus
+import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.components.CoachAdviceReaderDialog
+import app.bouffetrack.ui.components.CoachRewardUnlockModal
 import app.bouffetrack.ui.components.CoachScene
 import app.bouffetrack.ui.components.CoachVideoRewardDialog
 import app.bouffetrack.ui.components.MealSuggestionsModalSheet
 import app.bouffetrack.ui.components.coachSceneForMood
+import app.bouffetrack.ui.components.rarityAccentColor
 import app.bouffetrack.ui.theme.CoralFlame
 import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
 import app.bouffetrack.ui.theme.OnVoltLime
 import app.bouffetrack.ui.theme.SolarAmber
+import app.bouffetrack.ui.theme.VioletPulse
 import app.bouffetrack.ui.theme.VoltLime
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -90,8 +97,9 @@ import kotlin.math.roundToInt
 private val coachDateFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE)
 
 private enum class RewardsGalleryTab {
-    DAILY_CHALLENGES,
-    COLLECTION
+    COLLECTION,
+    TO_UNLOCK,
+    DAILY_CHALLENGES
 }
 
 @Composable
@@ -104,6 +112,7 @@ fun CoachHubScreen(
     val suggestionsLoading by viewModel.suggestionsLoading.collectAsStateWithLifecycle()
     val suggestionsResult by viewModel.suggestionsResult.collectAsStateWithLifecycle()
     val suggestionsError by viewModel.suggestionsError.collectAsStateWithLifecycle()
+    val pendingRevealReward by viewModel.pendingRevealReward.collectAsStateWithLifecycle()
 
     val isToday = state.selectedDate == LocalDate.now()
     val coachName = if (state.flirtyMode) "Coach Karim" else "Coach Nutrition"
@@ -118,7 +127,7 @@ fun CoachHubScreen(
     var showAdviceReader by remember { mutableStateOf(false) }
     var showSuggestionsSheet by remember { mutableStateOf(false) }
     var viewingMediaScene by remember { mutableStateOf<CoachScene?>(null) }
-    var selectedGalleryTab by remember { mutableStateOf(RewardsGalleryTab.DAILY_CHALLENGES) }
+    var selectedGalleryTab by remember { mutableStateOf(RewardsGalleryTab.COLLECTION) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshHealthMetrics()
@@ -143,6 +152,7 @@ fun CoachHubScreen(
     ) {
         val dayIds = state.rewards.dayUnlockedIds
         when {
+            CoachRewardId.VALENTINE_ROSE in dayIds -> CoachScene.VALENTINE
             CoachRewardId.MIRROR_FLEX in dayIds -> CoachScene.FLEX
             CoachRewardId.HAMMAM_STEAM in dayIds -> CoachScene.HAMMAM
             CoachRewardId.SOFA_TEASE in dayIds -> CoachScene.SOFA
@@ -474,9 +484,9 @@ fun CoachHubScreen(
                 }
             }
 
-            // 6. Unlockable Photos & Videos Section (Daily Achievements vs Collection)
+            // 6. Dedicated Gamified Collector's Library ("Bibliothèque de Karim")
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -494,16 +504,12 @@ fun CoachHubScreen(
                             )
                             Column {
                                 Text(
-                                    text = "Photos & Vidéos de Karim",
+                                    text = "Bibliothèque de Karim",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Black
                                 )
                                 Text(
-                                    text = if (isToday) {
-                                        "Débloque-les dans la journée au fil de tes réussites."
-                                    } else {
-                                        "Réussites débloquées sur cette journée."
-                                    },
+                                    text = "Collectionne ses photos, clips & cartes secrètes en utilisant l'app.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -511,55 +517,155 @@ fun CoachHubScreen(
                         }
                     }
 
-                    // Toggle: Défis du jour vs Collection permanente
+                    // Collector Rank & Mystery Progress Banner
+                    CoachCollectorRankCard(rewards = state.rewards)
+
+                    // 3 Collector Tabs: Bibliothèque | À découvrir | Du jour
+                    val lockedCount = state.rewards.totalCount - state.rewards.unlockedCount
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         GalleryModePill(
-                            label = if (isToday) {
-                                "Réussites du jour (${state.rewards.dayUnlockedCount}/${state.rewards.totalCount})"
-                            } else {
-                                "Ce jour (${state.rewards.dayUnlockedCount}/${state.rewards.totalCount})"
-                            },
-                            selected = selectedGalleryTab == RewardsGalleryTab.DAILY_CHALLENGES,
-                            onClick = { selectedGalleryTab = RewardsGalleryTab.DAILY_CHALLENGES },
+                            label = "Album (${state.rewards.unlockedCount}/${state.rewards.totalCount})",
+                            selected = selectedGalleryTab == RewardsGalleryTab.COLLECTION,
+                            onClick = { selectedGalleryTab = RewardsGalleryTab.COLLECTION },
+                            modifier = Modifier.weight(1.1f)
+                        )
+                        GalleryModePill(
+                            label = "Cachées ($lockedCount)",
+                            selected = selectedGalleryTab == RewardsGalleryTab.TO_UNLOCK,
+                            onClick = { selectedGalleryTab = RewardsGalleryTab.TO_UNLOCK },
                             modifier = Modifier.weight(1f)
                         )
                         GalleryModePill(
-                            label = "Collection (${state.rewards.unlockedCount}/${state.rewards.totalCount})",
-                            selected = selectedGalleryTab == RewardsGalleryTab.COLLECTION,
-                            onClick = { selectedGalleryTab = RewardsGalleryTab.COLLECTION },
-                            modifier = Modifier.weight(1f)
+                            label = "Jour (${state.rewards.dayUnlockedCount})",
+                            selected = selectedGalleryTab == RewardsGalleryTab.DAILY_CHALLENGES,
+                            onClick = { selectedGalleryTab = RewardsGalleryTab.DAILY_CHALLENGES },
+                            modifier = Modifier.weight(0.9f)
                         )
                     }
                 }
             }
 
-            items(state.rewards.rewards, key = { it.reward.storageKey }) { status ->
-                val unlockedInCurrentTab = when (selectedGalleryTab) {
-                    RewardsGalleryTab.DAILY_CHALLENGES -> status.isUnlockedForDay
-                    RewardsGalleryTab.COLLECTION -> status.isUnlocked
-                }
-                val progressValue = when (selectedGalleryTab) {
-                    RewardsGalleryTab.DAILY_CHALLENGES -> status.dayProgress
-                    RewardsGalleryTab.COLLECTION -> status.progress
-                }
-                val progressText = when (selectedGalleryTab) {
-                    RewardsGalleryTab.DAILY_CHALLENGES -> status.dayProgressLabel
-                    RewardsGalleryTab.COLLECTION -> status.progressLabel
+            if (selectedGalleryTab == RewardsGalleryTab.COLLECTION) {
+                val unlockedItems = state.rewards.rewards.filter { it.isUnlocked }
+                val lockedItems = state.rewards.rewards.filter { !it.isUnlocked }
+
+                if (unlockedItems.isEmpty()) {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Ton album est encore scellé 🔒",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "Note tes repas, atteins tes protéines ou enregistre un repas type pour révéler ta toute première carte Karim !",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val rows = unlockedItems.chunked(2)
+                    items(rows, key = { pair -> "album_${pair.joinToString("_") { it.reward.storageKey }}" }) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { status ->
+                                CollectorAlbumTile(
+                                    status = status,
+                                    onOpenMedia = { scene -> viewingMediaScene = scene },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
 
-                CoachRewardGalleryCard(
-                    status = status,
-                    unlockedInView = unlockedInCurrentTab,
-                    alreadyInCollection = status.isUnlocked && !status.isUnlockedForDay &&
-                        selectedGalleryTab == RewardsGalleryTab.DAILY_CHALLENGES,
-                    progress = progressValue,
-                    progressLabel = progressText,
-                    onOpenMedia = { scene -> viewingMediaScene = scene },
-                    onEquipScene = { scene -> pinnedScene = scene }
-                )
+                if (lockedItems.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Encore à débloquer (${lockedItems.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(lockedItems, key = { "locked_${it.reward.storageKey}" }) { status ->
+                        CoachRewardGalleryCard(
+                            status = status,
+                            unlockedInView = false,
+                            alreadyInCollection = false,
+                            progress = status.progress,
+                            progressLabel = status.progressLabel,
+                            onOpenMedia = { scene -> viewingMediaScene = scene },
+                            onEquipScene = { scene -> pinnedScene = scene }
+                        )
+                    }
+                }
+            } else if (selectedGalleryTab == RewardsGalleryTab.TO_UNLOCK) {
+                val lockedItems = state.rewards.rewards
+                    .filter { !it.isUnlocked }
+                    .sortedByDescending { it.progress }
+
+                if (lockedItems.isEmpty()) {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = VoltLime.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, VoltLime.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "Incroyable ! Tu as débloqué 100 % de la bibliothèque Karim 🏆",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = VoltLime,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(lockedItems, key = { "discover_${it.reward.storageKey}" }) { status ->
+                        CoachRewardGalleryCard(
+                            status = status,
+                            unlockedInView = false,
+                            alreadyInCollection = false,
+                            progress = status.progress,
+                            progressLabel = status.progressLabel,
+                            onOpenMedia = { scene -> viewingMediaScene = scene },
+                            onEquipScene = { scene -> pinnedScene = scene }
+                        )
+                    }
+                }
+            } else {
+                items(state.rewards.rewards, key = { "day_${it.reward.storageKey}" }) { status ->
+                    CoachRewardGalleryCard(
+                        status = status,
+                        unlockedInView = status.isUnlockedForDay,
+                        alreadyInCollection = status.isUnlocked && !status.isUnlockedForDay,
+                        progress = status.dayProgress,
+                        progressLabel = status.dayProgressLabel,
+                        onOpenMedia = { scene -> viewingMediaScene = scene },
+                        onEquipScene = { scene -> pinnedScene = scene }
+                    )
+                }
             }
         }
     }
@@ -612,6 +718,15 @@ fun CoachHubScreen(
             scene = scene,
             onDismiss = { viewingMediaScene = null },
             onEquipScene = { pinnedScene = scene }
+        )
+    }
+
+    // Surprise Reveal Popup when a brand-new card is unlocked
+    pendingRevealReward?.let { unlockedReward ->
+        CoachRewardUnlockModal(
+            reward = unlockedReward,
+            onDismiss = viewModel::dismissRevealReward,
+            onViewFullMedia = { scene -> viewingMediaScene = scene }
         )
     }
 }
@@ -1205,14 +1320,18 @@ private fun CoachRewardGalleryCard(
             }
         }
     } else {
-        val accent = if (alreadyInCollection) MintSpark else SolarAmber
+        val rarityAccent = rarityAccentColor(reward.rarity)
+        val isMystery = reward.rarity.isMysteryWhenLocked && !alreadyInCollection
+        val accent = if (alreadyInCollection) MintSpark else rarityAccent
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (isMystery) Color(0xFF101413) else MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                width = if (isMystery) 1.25.dp else 1.dp,
+                color = if (isMystery) accent.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
         ) {
             Column(
@@ -1226,7 +1345,7 @@ private fun CoachRewardGalleryCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(46.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(accent.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
@@ -1234,27 +1353,32 @@ private fun CoachRewardGalleryCard(
                         Icon(
                             imageVector = when {
                                 !reward.hasArtworkReady -> Icons.Default.Schedule
+                                isMystery -> Icons.Default.HelpOutline
                                 else -> Icons.Default.Lock
                             },
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(23.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = reward.titleFr,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (reward.hasVideoClip) {
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = accent.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = reward.rarity.labelFr.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                            if (reward.hasVideoClip && !isMystery) {
                                 Surface(
                                     shape = RoundedCornerShape(100.dp),
                                     color = VoltLime.copy(alpha = 0.14f)
@@ -1268,12 +1392,36 @@ private fun CoachRewardGalleryCard(
                                     )
                                 }
                             }
+                            reward.seasonWindowFr?.let { window ->
+                                Surface(
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = CoralFlame.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = window,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CoralFlame,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                         Text(
-                            text = reward.challengeShortFr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (isMystery) "??? · ${reward.mysteryTitleFr}" else reward.titleFr,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isMystery) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (!isMystery) {
+                            Text(
+                                text = reward.challengeShortFr,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(100.dp),
@@ -1292,7 +1440,8 @@ private fun CoachRewardGalleryCard(
                 Text(
                     text = reward.teaserTauntFr,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                    color = if (isMystery) Color.White.copy(alpha = 0.80f)
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1324,7 +1473,7 @@ private fun CoachRewardGalleryCard(
                         )
                         if (alreadyInCollection) {
                             Text(
-                                text = "Déjà en collection ✓",
+                                text = "Dans ta bibliothèque ✓",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MintSpark,
                                 fontWeight = FontWeight.SemiBold
@@ -1332,6 +1481,198 @@ private fun CoachRewardGalleryCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoachCollectorRankCard(rewards: CoachRewardsState) {
+    val rank = rewards.collectorRank
+    val total = rewards.totalCount.coerceAtLeast(1)
+    val ratio = (rewards.unlockedCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, SolarAmber.copy(alpha = 0.34f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "RANG COLLECTIONNEUR · NIV. ${rank.tierIndex}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SolarAmber
+                    )
+                    Text(
+                        text = rank.titleFr,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(100.dp),
+                    color = SolarAmber.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${rewards.unlockedCount} / ${rewards.totalCount}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Black,
+                        color = SolarAmber,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(ratio.coerceAtLeast(0.03f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(VoltLime, SolarAmber))
+                        )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HubMetricPill(
+                        label = "Secrètes ${rewards.secretUnlockedCount}/${rewards.secretTotalCount}",
+                        accent = SolarAmber
+                    )
+                    HubMetricPill(
+                        label = "Saisons ${rewards.seasonalUnlockedCount}/${rewards.seasonalTotalCount}",
+                        accent = CoralFlame
+                    )
+                }
+                rank.nextThreshold?.let { next ->
+                    Text(
+                        text = "Encore ${next - rewards.unlockedCount} carte(s)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectorAlbumTile(
+    status: CoachRewardStatus,
+    onOpenMedia: (CoachScene) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val reward = status.reward
+    val scene = CoachScene.forReward(reward) ?: return
+    val rarityAccent = rarityAccentColor(reward.rarity)
+
+    Surface(
+        onClick = { onOpenMedia(scene) },
+        modifier = modifier.aspectRatio(1.12f),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF0E1311),
+        border = BorderStroke(1.25.dp, rarityAccent.copy(alpha = 0.55f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = scene.drawableRes),
+                contentDescription = reward.titleFr,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopEnd
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x55090C0B),
+                            0.50f to Color.Transparent,
+                            1.0f to Color(0xEE090C0B)
+                        )
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(100.dp),
+                    color = Color(0xCC0A0D0C),
+                    border = BorderStroke(1.dp, rarityAccent.copy(alpha = 0.65f))
+                ) {
+                    Text(
+                        text = reward.rarity.labelFr.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = rarityAccent,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                if (scene.videoRes != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VoltLime
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = "Clip vidéo",
+                            tint = OnVoltLime,
+                            modifier = Modifier.padding(3.dp).size(13.dp)
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = scene.labelFr,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = reward.badgeFr,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

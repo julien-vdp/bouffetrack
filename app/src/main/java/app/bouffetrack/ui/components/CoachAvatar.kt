@@ -62,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.bouffetrack.R
 import app.bouffetrack.domain.util.CoachMood
 import app.bouffetrack.domain.util.CoachRewardId
+import app.bouffetrack.domain.util.CoachRewardRarity
 import app.bouffetrack.domain.util.CoachRewardStatus
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.ui.theme.CoralFlame
@@ -69,7 +70,16 @@ import app.bouffetrack.ui.theme.ElectricCyan
 import app.bouffetrack.ui.theme.MintSpark
 import app.bouffetrack.ui.theme.OnVoltLime
 import app.bouffetrack.ui.theme.SolarAmber
+import app.bouffetrack.ui.theme.VioletPulse
 import app.bouffetrack.ui.theme.VoltLime
+
+fun rarityAccentColor(rarity: CoachRewardRarity): Color = when (rarity) {
+    CoachRewardRarity.COMMON -> MintSpark
+    CoachRewardRarity.RARE -> ElectricCyan
+    CoachRewardRarity.EPIC -> VioletPulse
+    CoachRewardRarity.SECRET -> SolarAmber
+    CoachRewardRarity.SEASONAL -> CoralFlame
+}
 
 enum class CoachScene(
     @DrawableRes val drawableRes: Int,
@@ -182,7 +192,14 @@ enum class CoachScene(
         labelFr = "Défi biceps",
         moodTag = "Bonus Vestiaire",
         rewardId = CoachRewardId.MIRROR_FLEX,
-        rewardQuoteFr = "110 % de protéines validés — clin d'œil oblige ! Garde cette discipline et tes bras vont vite parler autant que les miens."
+        rewardQuoteFr = "115 % de protéines ou 14 jours sans lâcher — clin d'œil oblige ! Tes bras vont vite parler autant que les miens."
+    ),
+    VALENTINE(
+        drawableRes = R.drawable.img_coach_karim_valentine,
+        labelFr = "Saint-Valentin",
+        moodTag = "Événement Février",
+        rewardId = CoachRewardId.VALENTINE_ROSE,
+        rewardQuoteFr = "Tu croyais que j'allais t'oublier pour la Saint-Valentin ? Tiens, une rose… et ne lâche pas ton objectif ce soir."
     );
 
     companion object {
@@ -885,13 +902,14 @@ private fun RewardSceneCard(
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val isMystery = reward.rarity.isMysteryWhenLocked && !status.isUnlocked
                         Text(
-                            text = reward.titleFr,
+                            text = if (isMystery) "??? · ${reward.mysteryTitleFr}" else reward.titleFr,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = reward.challengeShortFr,
+                            text = if (isMystery) "Carte cachée — débloque-la pour révéler la photo" else reward.challengeShortFr,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1258,5 +1276,171 @@ private fun ReaderStatPill(label: String, value: String, color: Color) {
             fontWeight = FontWeight.Black,
             color = color
         )
+    }
+}
+
+/**
+ * Surprise celebration modal shown immediately whenever a new Coach Karim collectible card
+ * is unlocked anywhere in the app. Highlights rarity tier (Commune / Rare / Épique / Secrète / Événement),
+ * reveals the HD photo or 16:9 clip, and lets the user view it full-screen or add it straight to their library.
+ */
+@Composable
+fun CoachRewardUnlockModal(
+    reward: CoachRewardId,
+    onDismiss: () -> Unit,
+    onViewFullMedia: ((CoachScene) -> Unit)? = null
+) {
+    val scene = CoachScene.forReward(reward) ?: return
+    val accent = rarityAccentColor(reward.rarity)
+    val headline = when (reward.rarity) {
+        CoachRewardRarity.SECRET -> "CARTE SECRÈTE RÉVÉLÉE !"
+        CoachRewardRarity.SEASONAL -> "CARTE ÉVÉNEMENT DÉBLOQUÉE !"
+        CoachRewardRarity.EPIC -> "CARTE ÉPIQUE DÉBLOQUÉE !"
+        else -> "NOUVELLE CARTE KARIM !"
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = Color(0xFF0E1311),
+            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+            shadowElevation = 24.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(100.dp),
+                        color = accent.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.60f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${reward.rarity.labelFr.uppercase()} · ${reward.badgeFr.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = accent
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = Color(0xFF1C2420)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Fermer",
+                            tint = Color.White,
+                            modifier = Modifier.padding(7.dp).size(18.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Black,
+                    color = accent,
+                    letterSpacing = 1.sp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFF070A09))
+                        .border(1.5.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = scene.drawableRes),
+                        contentDescription = reward.titleFr,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter
+                    )
+                    scene.videoRes?.let { resId ->
+                        LoopingRawVideoBackground(
+                            rawResId = resId,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = reward.titleFr,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White
+                    )
+                    if (scene.rewardQuoteFr.isNotBlank()) {
+                        Text(
+                            text = "« ${scene.rewardQuoteFr} »",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.86f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onViewFullMedia != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onViewFullMedia(scene)
+                            },
+                            shape = RoundedCornerShape(100.dp),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (scene.videoRes != null) "Voir le clip" else "Plein écran",
+                                color = accent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(100.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VoltLime,
+                            contentColor = OnVoltLime
+                        ),
+                        modifier = Modifier.weight(1.1f)
+                    ) {
+                        Text("Dans ma collection", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
     }
 }

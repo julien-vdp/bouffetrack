@@ -20,6 +20,7 @@ import app.bouffetrack.domain.model.MealType
 import app.bouffetrack.domain.model.NovaGroup
 import app.bouffetrack.domain.model.NutriScore
 import app.bouffetrack.domain.util.CoachMood
+import app.bouffetrack.domain.util.CoachRewardId
 import app.bouffetrack.domain.util.CoachRewardsState
 import app.bouffetrack.domain.util.CoachTemporalContext
 import app.bouffetrack.domain.util.CoachTemporalContextBuilder
@@ -87,6 +88,8 @@ class CoachHubViewModel @Inject constructor(
     private val aiLoadingFlow = MutableStateFlow(false)
     private val aiErrorFlow = MutableStateFlow<String?>(null)
     private val actionFeedbackFlow = MutableStateFlow<String?>(null)
+    private val _pendingRevealReward = MutableStateFlow<CoachRewardId?>(null)
+    val pendingRevealReward: StateFlow<CoachRewardId?> = _pendingRevealReward
 
     private val _suggestionsLoading = MutableStateFlow(false)
     val suggestionsLoading: StateFlow<Boolean> = _suggestionsLoading
@@ -169,16 +172,20 @@ class CoachHubViewModel @Inject constructor(
             healthMetrics = core.healthMetrics,
             savedMealsCount = extras.savedMealsCount,
             aiPhotoDishesCount = extras.aiPhotoDishesCount,
-            persistedUnlockedKeys = core.unlockedScenes
+            persistedUnlockedKeys = core.unlockedScenes,
+            hasHealthLog = extras.latestWeight != null || extras.latestBp != null
         )
         if (rewards.newlyUnlocked.isNotEmpty()) {
             val newKeys = rewards.newlyUnlocked.map { it.storageKey }.toSet()
             viewModelScope.launch {
                 preferencesRepository.unlockCoachScenes(newKeys)
             }
-            val firstTitle = rewards.newlyUnlocked.first().titleFr
+            val firstReward = rewards.newlyUnlocked.first()
+            if (_pendingRevealReward.value == null) {
+                _pendingRevealReward.value = firstReward
+            }
             if (actionFeedbackFlow.value == null) {
-                actionFeedbackFlow.value = "🏆 Scène Karim débloquée : $firstTitle !"
+                actionFeedbackFlow.value = "🏆 Nouvelle carte Karim : ${firstReward.titleFr} !"
             }
         }
 
@@ -336,6 +343,10 @@ class CoachHubViewModel @Inject constructor(
 
     fun clearActionFeedback() {
         actionFeedbackFlow.value = null
+    }
+
+    fun dismissRevealReward() {
+        _pendingRevealReward.value = null
     }
 
     private data class CoreBundle(
