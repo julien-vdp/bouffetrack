@@ -62,24 +62,31 @@ class OpenFoodFactsClient @Inject constructor(
     private val httpClient: HttpClient
 ) {
     companion object {
-        private const val USER_AGENT = "BouffetrackAndroid/0.7.0 (https://github.com/julien-vdp/bouffetrack)"
+        private const val USER_AGENT = "BouffetrackAndroid/1.1.0 (https://github.com/julien-vdp/bouffetrack)"
         private const val FIELDS =
             "code,product_name,product_name_fr,brands,quantity,product_quantity,serving_size,serving_quantity,nutriscore_grade,nova_group,image_front_small_url,nutriments"
+        private const val HOST_OPEN_FOOD_FACTS = "https://world.openfoodfacts.org"
+        private const val HOST_OPEN_PRODUCTS_FACTS = "https://world.openproductsfacts.org"
+    }
+
+    suspend fun fetchFromOpenFoodFacts(barcode: String): FoodItem? {
+        for (code in buildBarcodeCandidates(barcode)) {
+            val item = fetchFromHost(HOST_OPEN_FOOD_FACTS, code)
+            if (item != null) return item
+        }
+        return null
+    }
+
+    suspend fun fetchFromOpenProductsFacts(barcode: String): FoodItem? {
+        for (code in buildBarcodeCandidates(barcode)) {
+            val item = fetchFromHost(HOST_OPEN_PRODUCTS_FACTS, code)
+            if (item != null) return item
+        }
+        return null
     }
 
     suspend fun fetchByBarcode(barcode: String): Result<FoodItem?> = runCatching {
-        val candidates = buildBarcodeCandidates(barcode)
-        val hosts = listOf(
-            "https://world.openfoodfacts.org",
-            "https://world.openproductsfacts.org"
-        )
-        for (host in hosts) {
-            for (code in candidates) {
-                val item = fetchFromHost(host, code)
-                if (item != null) return@runCatching item
-            }
-        }
-        null
+        fetchFromOpenFoodFacts(barcode) ?: fetchFromOpenProductsFacts(barcode)
     }
 
     private suspend fun fetchFromHost(host: String, cleanCode: String): FoodItem? {

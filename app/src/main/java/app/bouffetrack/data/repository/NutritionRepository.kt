@@ -17,6 +17,7 @@ import app.bouffetrack.data.local.entity.SavedMealEntity
 import app.bouffetrack.data.local.entity.SavedMealItemEntity
 import app.bouffetrack.data.remote.MultiDatabaseBarcodeClient
 import app.bouffetrack.data.remote.OpenFoodFactsClient
+import app.bouffetrack.domain.model.BarcodeComparisonResult
 import app.bouffetrack.domain.model.CoachChatMessage
 import app.bouffetrack.domain.model.DailySummary
 import app.bouffetrack.domain.model.DishHistoryItem
@@ -104,6 +105,9 @@ class NutritionRepository @Inject constructor(
                 .values
                 .map { group ->
                     val latest = group.first()
+                    val mealCounts = group
+                        .groupingBy { MealType.fromString(it.mealType) }
+                        .eachCount()
                     DishHistoryItem(
                         foodName = latest.foodName,
                         brand = latest.brand,
@@ -120,7 +124,9 @@ class NutritionRepository @Inject constructor(
                         nutriScore = NutriScore.fromRaw(latest.nutriScore),
                         novaGroup = NovaGroup.fromRaw(latest.novaGroup),
                         timesLogged = group.size,
-                        lastTimestampMillis = latest.timestampMillis
+                        lastTimestampMillis = latest.timestampMillis,
+                        lastMealType = MealType.fromString(latest.mealType),
+                        mealTypeCounts = mealCounts
                     )
                 }
                 .filter { item ->
@@ -266,9 +272,25 @@ class NutritionRepository @Inject constructor(
         val remoteResult = multiDatabaseBarcodeClient.lookupAcrossDatabases(clean)
         val item = remoteResult.getOrNull()
         if (item != null && item.caloriesPer100g > 0.0) {
-            foodItemDao.insert(FoodItemEntity.fromDomain(item))
+            saveChosenBarcodeFood(item)
         }
         return remoteResult
+    }
+
+    suspend fun lookupAndCompareBarcode(barcode: String): Result<BarcodeComparisonResult> {
+        val clean = barcode.trim()
+        val cached = foodItemDao.findByBarcode(clean)?.toDomain()
+        return multiDatabaseBarcodeClient.lookupAndCompareAcrossDatabases(
+            barcode = clean,
+            localCached = cached
+        )
+    }
+
+    suspend fun saveChosenBarcodeFood(food: FoodItem) {
+        if (food.caloriesPer100g <= 0.0) return
+        val existing = food.barcode?.takeIf { it.isNotBlank() }?.let { foodItemDao.findByBarcode(it) }
+        val toStore = if (existing != null) food.copy(id = existing.id) else food
+        foodItemDao.insert(FoodItemEntity.fromDomain(toStore))
     }
 
     suspend fun saveCustomFood(item: FoodItem): Long =

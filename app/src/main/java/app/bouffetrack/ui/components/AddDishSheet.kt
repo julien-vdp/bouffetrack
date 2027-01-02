@@ -66,7 +66,7 @@ fun AddDishModalSheet(
     showerUnlocked: Boolean = false,
     onDismiss: () -> Unit,
     onPickPhotoAi: (MealType) -> Unit,
-    onPickVoiceAi: (() -> Unit)? = null,
+    onPickVoiceAi: ((MealType) -> Unit)? = null,
     onPickBarcode: (MealType) -> Unit,
     onPickManualOrSearch: (MealType) -> Unit,
     onQuickAddHistoryDish: (DishHistoryItem, MealType) -> Unit,
@@ -74,6 +74,32 @@ fun AddDishModalSheet(
     onOpenFullHistory: () -> Unit
 ) {
     var selectedMeal by remember(initialMealType) { mutableStateOf(initialMealType) }
+    var showAllMealsHistory by remember(selectedMeal) { mutableStateOf(false) }
+
+    // Meal-type-aware filtering: show breakfast items at breakfast, never yesterday's white wine!
+    val mealSpecificSavedMeals = remember(savedMeals, selectedMeal) {
+        savedMeals.filter { it.defaultMealType == selectedMeal }
+    }
+    val displayedSavedMeals = if (showAllMealsHistory) {
+        savedMeals.sortedByDescending { it.defaultMealType == selectedMeal }
+    } else {
+        mealSpecificSavedMeals
+    }
+
+    val mealSpecificDishes = remember(recentDishes, selectedMeal) {
+        recentDishes
+            .filter { it.countForMeal(selectedMeal) > 0 }
+            .sortedWith(
+                compareByDescending<DishHistoryItem> { it.countForMeal(selectedMeal) }
+                    .thenByDescending { it.lastTimestampMillis }
+            )
+    }
+    val hasMealSpecificHistory = mealSpecificDishes.isNotEmpty()
+    val displayedDishes = if (showAllMealsHistory) {
+        recentDishes.take(10)
+    } else {
+        mealSpecificDishes.take(8)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -88,17 +114,17 @@ fun AddDishModalSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Cinematic Coach Karim header: shows Shower reward once unlocked, otherwise Strict coach!
+            // Cinematic Coach Karim header locked clearly to the selected meal category
             CoachCinematicBanner(
                 scene = if (showerUnlocked) CoachScene.SHOWER else CoachScene.STRICT,
-                eyebrow = if (showerUnlocked) "Karim · Bonus vestiaire" else "Karim · En direct",
-                title = "Pose ton assiette ici",
-                message = "Photo IA, scan multi-bases, saisie manuelle ou repas complet en 1 tap — on vise juste sur les macros.",
-                height = 122.dp,
+                eyebrow = "Catégorie · ${selectedMeal.labelFr}",
+                title = "Ajouter · ${selectedMeal.labelFr}",
+                message = "Tout ce que tu ajoutes ici ira directement dans ${selectedMeal.labelFr.lowercase()}.",
+                height = 118.dp,
                 accentColor = VoltLime
             )
 
-            // Meal selector pills
+            // Meal selector pills (pre-selected to the exact meal the user tapped!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,18 +139,19 @@ fun AddDishModalSheet(
                         label = {
                             Text(
                                 text = meal.labelFr.replace("Petit-déjeuner", "Matin"),
-                                fontWeight = if (selectedMeal == meal) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (selectedMeal == meal) FontWeight.ExtraBold else FontWeight.Medium
                             )
                         }
                     )
                 }
             }
 
-            // Asymmetric Bento Action Grid: Featured Full-Width Photo IA + 2 Side-by-Side Tiles
+            // Asymmetric Bento Action Grid: Featured Full-Width Photo IA + Scanner & Manuel + Voice IA
             Surface(
                 onClick = {
+                    val chosen = selectedMeal
                     onDismiss()
-                    onPickPhotoAi(selectedMeal)
+                    onPickPhotoAi(chosen)
                 },
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.primary,
@@ -134,21 +161,21 @@ fun AddDishModalSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Default.CameraAlt,
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(23.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -184,7 +211,7 @@ fun AddDishModalSheet(
                             }
                         }
                         Text(
-                            text = "Analyse l'assiette et sauvegarde la photo dans Mes repas",
+                            text = "Analyse l'assiette pour ${selectedMeal.labelFr.lowercase()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                         )
@@ -199,11 +226,12 @@ fun AddDishModalSheet(
                 BentoAddTile(
                     icon = Icons.Default.QrCodeScanner,
                     title = "Scanner",
-                    subtitle = "4 bases + paquet",
+                    subtitle = "Multi-sources",
                     accent = ElectricCyan,
                     onClick = {
+                        val chosen = selectedMeal
                         onDismiss()
-                        onPickBarcode(selectedMeal)
+                        onPickBarcode(chosen)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -213,8 +241,9 @@ fun AddDishModalSheet(
                     subtitle = "Ciqual & saisie",
                     accent = MintSpark,
                     onClick = {
+                        val chosen = selectedMeal
                         onDismiss()
-                        onPickManualOrSearch(selectedMeal)
+                        onPickManualOrSearch(chosen)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -224,25 +253,30 @@ fun AddDishModalSheet(
                 BentoAddTile(
                     icon = Icons.Default.Mic,
                     title = "Dicter à la voix (IA)",
-                    subtitle = "Dis ton repas à Karim pour calculer les macros",
+                    subtitle = "Ajoute directement dans ${selectedMeal.labelFr.lowercase()}",
                     accent = VioletPulse,
                     onClick = {
+                        val chosen = selectedMeal
                         onDismiss()
-                        onPickVoiceAi()
+                        onPickVoiceAi(chosen)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            // Saved Whole Meals horizontal carousel (1-tap re-log of entire breakfast / AI dish)
-            if (savedMeals.isNotEmpty()) {
+            // Meal-specific Saved Whole Meals carousel (1-tap re-log)
+            if (displayedSavedMeals.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Mes repas enregistrés (1 tap)",
+                        text = if (mealSpecificSavedMeals.isNotEmpty() && !showAllMealsHistory) {
+                            "Mes repas · ${selectedMeal.labelFr}"
+                        } else {
+                            "Mes repas enregistrés"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -260,7 +294,7 @@ fun AddDishModalSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    savedMeals.take(6).forEach { meal ->
+                    displayedSavedMeals.take(8).forEach { meal ->
                         Surface(
                             onClick = {
                                 onQuickAddSavedMeal(meal, selectedMeal)
@@ -268,7 +302,7 @@ fun AddDishModalSheet(
                             },
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                             modifier = Modifier.width(196.dp)
                         ) {
                             Row(
@@ -323,7 +357,7 @@ fun AddDishModalSheet(
                 }
             }
 
-            // Recent individual dishes quick re-log
+            // Meal-specific Recent Dishes (e.g. biscottes at breakfast, NOT yesterday's white wine!)
             if (recentDishes.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -331,77 +365,99 @@ fun AddDishModalSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Plats récents (1 tap)",
+                        text = if (!showAllMealsHistory) {
+                            "Tes classiques · ${selectedMeal.labelFr}"
+                        } else {
+                            "Tous tes plats récents"
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    if (savedMeals.isEmpty()) {
-                        TextButton(onClick = {
-                            onDismiss()
-                            onOpenFullHistory()
-                        }) {
-                            Text("Tout voir", fontWeight = FontWeight.Bold)
-                        }
+                    TextButton(onClick = { showAllMealsHistory = !showAllMealsHistory }) {
+                        Text(
+                            text = if (showAllMealsHistory) {
+                                selectedMeal.labelFr.replace("Petit-déjeuner", "Matin")
+                            } else {
+                                "Autres repas"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val items = recentDishes.take(3)
-                    items.forEachIndexed { idx, dish ->
-                        val shape = when {
-                            items.size == 1 -> RoundedCornerShape(20.dp)
-                            idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                            idx == items.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                            else -> RoundedCornerShape(6.dp)
-                        }
-                        Surface(
-                            shape = shape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onQuickAddHistoryDish(dish, selectedMeal)
-                                    onDismiss()
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                if (displayedDishes.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Aucun ingrédient encore enregistré pour ${selectedMeal.labelFr.lowercase()}. Ajoute ton premier plat ou touche « Autres repas ».",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        displayedDishes.forEachIndexed { idx, dish ->
+                            val shape = when {
+                                displayedDishes.size == 1 -> RoundedCornerShape(20.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                                idx == displayedDishes.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                                else -> RoundedCornerShape(6.dp)
+                            }
+                            val slotCount = dish.countForMeal(selectedMeal)
+                            Surface(
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onQuickAddHistoryDish(dish, selectedMeal)
+                                        onDismiss()
+                                    }
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = dish.foodName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${dish.lastQuantityGrams.roundToInt()}g · P ${dish.lastProteinGrams.roundToInt()}g · ${dish.source.labelFr}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    text = "${dish.lastCaloriesKcal.roundToInt()} kcal",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Ajouter",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(18.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = dish.foodName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${dish.lastQuantityGrams.roundToInt()}g · P ${dish.lastProteinGrams.roundToInt()}g" +
+                                                if (slotCount > 1 && !showAllMealsHistory) " · ×$slotCount" else " · ${dish.source.labelFr}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = "${dish.lastCaloriesKcal.roundToInt()} kcal",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Ajouter",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -425,8 +481,7 @@ private fun BentoAddTile(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),

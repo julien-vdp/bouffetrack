@@ -24,7 +24,7 @@ class QuickAddViewModel @Inject constructor(
 ) : ViewModel() {
 
     val recentDishes: StateFlow<List<DishHistoryItem>> = repository.observeDishHistory()
-        .map { it.take(6) }
+        .map { it.take(80) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -32,7 +32,7 @@ class QuickAddViewModel @Inject constructor(
         )
 
     val savedMeals: StateFlow<List<SavedMeal>> = repository.observeSavedMeals()
-        .map { it.take(6) }
+        .map { it.take(40) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),

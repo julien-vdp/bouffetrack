@@ -135,8 +135,8 @@ fun TodayScreen(
     var addSheetMeal by remember { mutableStateOf<MealType?>(null) }
     var saveTemplateMeal by remember { mutableStateOf<MealType?>(null) }
     var showHealthLogSheet by remember { mutableStateOf(false) }
-    var showVoiceSheet by remember { mutableStateOf(false) }
-    var showSuggestionsSheet by remember { mutableStateOf(false) }
+    var voiceSheetMeal by remember { mutableStateOf<MealType?>(null) }
+    var suggestionsSheetMeal by remember { mutableStateOf<MealType?>(null) }
 
     LaunchedEffect(openHealthLogSignal) {
         if (openHealthLogSignal > 0) {
@@ -462,7 +462,7 @@ fun TodayScreen(
                         highlighted = false,
                         onClick = {
                             viewModel.resetVoiceState()
-                            showVoiceSheet = true
+                            voiceSheetMeal = defaultMeal
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -500,7 +500,7 @@ fun TodayScreen(
                     )
                     Surface(
                         onClick = {
-                            showSuggestionsSheet = true
+                            suggestionsSheetMeal = defaultMeal
                             if (suggestionsResult == null && !suggestionsLoading) {
                                 viewModel.generateMealSuggestions(defaultMeal)
                             }
@@ -617,9 +617,9 @@ fun TodayScreen(
             showerUnlocked = state.rewards.isUnlocked(CoachRewardId.SHOWER),
             onDismiss = { addSheetMeal = null },
             onPickPhotoAi = { chosenMeal -> onOpenPhotoAi(dateStr, chosenMeal) },
-            onPickVoiceAi = {
+            onPickVoiceAi = { chosenMeal ->
                 viewModel.resetVoiceState()
-                showVoiceSheet = true
+                voiceSheetMeal = chosenMeal
             },
             onPickBarcode = { chosenMeal -> onOpenScanner(dateStr, chosenMeal) },
             onPickManualOrSearch = { chosenMeal -> onOpenSearch(dateStr, chosenMeal) },
@@ -633,21 +633,21 @@ fun TodayScreen(
         )
     }
 
-    if (showVoiceSheet) {
+    voiceSheetMeal?.let { targetMeal ->
         VoiceLogModalSheet(
-            initialMealType = defaultMeal,
+            initialMealType = targetMeal,
             isLoading = voiceLoading,
             parsedAnalysis = voiceAnalysis,
             errorMessage = voiceError,
-            onDismiss = { showVoiceSheet = false },
+            onDismiss = { voiceSheetMeal = null },
             onAnalyzeTranscript = viewModel::parseVoiceMeal,
             onConfirmLog = viewModel::logVoiceItems
         )
     }
 
-    if (showSuggestionsSheet) {
+    suggestionsSheetMeal?.let { targetMeal ->
         MealSuggestionsModalSheet(
-            initialMealType = defaultMeal,
+            initialMealType = targetMeal,
             remainingKcal = (state.goals.caloriesKcal - state.summary.totalCalories).roundToInt(),
             remainingProtein = (state.goals.proteinGrams - state.summary.totalProtein).roundToInt(),
             remainingFiber = (state.goals.fiberGrams - state.summary.totalFiber).roundToInt(),
@@ -655,7 +655,7 @@ fun TodayScreen(
             isLoading = suggestionsLoading,
             result = suggestionsResult,
             errorMessage = suggestionsError,
-            onDismiss = { showSuggestionsSheet = false },
+            onDismiss = { suggestionsSheetMeal = null },
             onGenerate = viewModel::generateMealSuggestions,
             onLogSuggestion = viewModel::logSuggestedMeal
         )
@@ -1030,7 +1030,11 @@ private fun MealSectionCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onAddClick)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

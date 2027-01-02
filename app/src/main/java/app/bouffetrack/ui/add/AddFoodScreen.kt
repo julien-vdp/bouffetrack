@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -36,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -73,16 +75,27 @@ fun AddFoodScreen(
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val localResults by viewModel.localResults.collectAsStateWithLifecycle()
+    val dishHistory by viewModel.dishHistory.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedMealType by remember { mutableStateOf(initialMealType) }
+    var selectedMealType by remember(initialMealType) { mutableStateOf(initialMealType) }
     var pickedFood by remember { mutableStateOf<FoodItem?>(null) }
+
+    val mealSpecificHistory = remember(dishHistory, selectedMealType) {
+        dishHistory
+            .filter { it.countForMeal(selectedMealType) > 0 }
+            .sortedWith(
+                compareByDescending<app.bouffetrack.domain.model.DishHistoryItem> { it.countForMeal(selectedMealType) }
+                    .thenByDescending { it.lastTimestampMillis }
+            )
+            .take(6)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajouter un aliment") },
+                title = { Text("Ajouter · ${selectedMealType.labelFr}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
@@ -134,6 +147,65 @@ fun AddFoodScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (query.isBlank() && mealSpecificHistory.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Tes habitudes · ${selectedMealType.labelFr}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(mealSpecificHistory, key = { "hist_${it.foodName}_${it.brand}" }) { dish ->
+                                Surface(
+                                    onClick = {
+                                        viewModel.quickLogHistoryDish(
+                                            dish = dish,
+                                            date = date,
+                                            mealType = selectedMealType,
+                                            onSaved = onBack
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = dish.foodName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "${dish.lastQuantityGrams.roundToInt()}g · ${dish.lastCaloriesKcal.roundToInt()} kcal · ×${dish.countForMeal(selectedMealType)} en ${selectedMealType.labelFr.lowercase()}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Ajouter en 1 tap",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Text(
+                                    text = "Catalogue Ciqual & favoris",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                )
+                            }
+                        }
+
                         items(localResults, key = { it.id }) { food ->
                             FoodResultCard(
                                 food = food,

@@ -3,6 +3,7 @@ package app.bouffetrack.ui.add
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.bouffetrack.data.repository.NutritionRepository
+import app.bouffetrack.domain.model.DishHistoryItem
 import app.bouffetrack.domain.model.FoodItem
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.model.MealEntry
@@ -42,6 +43,25 @@ class AddFoodViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList()
         )
+
+    val dishHistory: StateFlow<List<DishHistoryItem>> = repository.observeDishHistory()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    fun quickLogHistoryDish(
+        dish: DishHistoryItem,
+        date: String,
+        mealType: MealType,
+        onSaved: () -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.addMealEntry(dish.toMealEntry(date = date, mealType = mealType))
+            onSaved()
+        }
+    }
 
     private val _onlineState = MutableStateFlow(OnlineSearchState())
     val onlineState: StateFlow<OnlineSearchState> = _onlineState.asStateFlow()

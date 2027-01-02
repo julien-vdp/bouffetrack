@@ -1,5 +1,8 @@
 package app.bouffetrack.data.remote
 
+import app.bouffetrack.domain.model.BarcodeCandidate
+import app.bouffetrack.domain.model.BarcodeComparator
+import app.bouffetrack.domain.model.BarcodeComparisonResult
 import app.bouffetrack.domain.model.FoodItem
 import app.bouffetrack.domain.model.FoodSource
 import app.bouffetrack.domain.util.PackagingQuantityParser
@@ -10,6 +13,9 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,35 +64,119 @@ class MultiDatabaseBarcodeClient @Inject constructor(
     private val openFoodFactsClient: OpenFoodFactsClient,
     private val httpClient: HttpClient
 ) {
-    /**
-     * Interroge successivement plusieurs bases publiques gratuites :
-     * 1. Open Food Facts v2 + Open Products Facts (EAN-13 & UPC normalisés)
-     * 2. USDA FoodData Central (Branded Foods via DEMO_KEY)
-     * 3. UPCitemdb (catalogue produit générique, si le produit a un nom/poids connu)
-     */
-    suspend fun lookupAcrossDatabases(barcode: String): Result<FoodItem?> = runCatching {
-        val clean = barcode.trim().filter { it.isDigit() }
-        if (clean.length < 6) return@runCatching null
-
-        // 1 & 2. Open Food Facts + Open Products Facts
-        val fromOff = openFoodFactsClient.fetchByBarcode(clean).getOrNull()
-        if (fromOff != null) return@runCatching fromOff
-
-        // 3. USDA FoodData Central Branded Foods
-        val fromUsda = fetchFromUsda(clean)
-        if (fromUsda != null) return@runCatching fromUsda
-
-        // 4. UPCitemdb public lookup (at least recovers exact product name + package weight)
-        val fromUpc = fetchFromUpcItemDb(clean)
-        if (fromUpc != null) return@runCatching fromUpc
-
-        null
+    companion object {
+        private const val SOURCE_TIMEOUT_MS = 5_500L
+        private const val USER_AGENT = "BouffetrackAndroid/1.1.0 (https://github.com/julien-vdp/bouffetrack)"
     }
+
+    /**
+     * Interroge en parallèle plusieurs bases publiques gratuites afin de confronter
+     * les fiches nutritionnelles et laisser l'utilisateur choisir la source fiable :
+     * 1. Open Food Facts v2
+     * 2. Open Products Facts v2
+     * 3. USDA FoodData Central (Branded Foods)
+     * 4. UPCitemdb (catalogue produit générique)
+     * + fiche locale enregistrée si elle diffère ou si hors ligne.
+     */
+    suspend fun lookupAndCompareAcrossDatabases(
+        barcode: String,
+        localCached: FoodItem? = null
+    ): Result<BarcodeComparisonResult> = runCatching {
+        val clean = barcode.trim().filter { it.isDigit() }
+        if (clean.length < 6) {
+            return@runCatching BarcodeComparisonResult(
+                barcode = clean,
+                candidates = emptyList(),
+                isConsistent = true,
+                consultedSourcesCount = 4
+            )
+        }
+
+        val rawCandidates = coroutineScope {
+            val offDeferred = async {
+                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                    openFoodFactsClient.fetchFromOpenFoodFacts(clean)
+                }?.let {
+                    BarcodeCandidate(
+                        sourceId = "OFF",
+                        sourceName = "Open Food Facts",
+                        sourceBadge = "OFF",
+                        food = it
+                    )
+                }
+            }
+            val opfDeferred = async {
+                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                    openFoodFactsClient.fetchFromOpenProductsFacts(clean)
+                }?.let {
+                    BarcodeCandidate(
+                        sourceId = "OPF",
+                        sourceName = "Open Products Facts",
+                        sourceBadge = "OPF",
+                        food = it
+                    )
+                }
+            }
+            val usdaDeferred = async {
+                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                    fetchFromUsda(clean)
+                }?.let {
+                    BarcodeCandidate(
+                        sourceId = "USDA",
+                        sourceName = "USDA FoodData",
+                        sourceBadge = "USDA",
+                        food = it
+                    )
+                }
+            }
+            val upcDeferred = async {
+                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                    fetchFromUpcItemDb(clean)
+                }?.let {
+                    BarcodeCandidate(
+                        sourceId = "UPC",
+                        sourceName = "UPCitemdb",
+                        sourceBadge = "UPC",
+                        food = it
+                    )
+                }
+            }
+
+            buildList {
+                offDeferred.await()?.let(::add)
+                usdaDeferred.await()?.let(::add)
+                opfDeferred.await()?.let(::add)
+                upcDeferred.await()?.let(::add)
+                if (localCached != null) {
+                    add(
+                        BarcodeCandidate(
+                            sourceId = "LOCAL",
+                            sourceName = "Ta fiche enregistrée",
+                            sourceBadge = "Local",
+                            food = localCached
+                        )
+                    )
+                }
+            }
+        }
+
+        BarcodeComparator.analyze(
+            barcode = clean,
+            rawCandidates = rawCandidates,
+            consultedSourcesCount = 4
+        )
+    }
+
+    /**
+     * Compatibilité : renvoie la meilleure fiche unique issue de la confrontation multi-bases.
+     */
+    suspend fun lookupAcrossDatabases(barcode: String): Result<FoodItem?> =
+        lookupAndCompareAcrossDatabases(barcode).map { it.bestCandidate?.food }
 
     private suspend fun fetchFromUsda(barcode: String): FoodItem? {
         val response = runCatching {
             httpClient.get("https://api.nal.usda.gov/fdc/v1/foods/search") {
-                header(HttpHeaders.UserAgent, "BouffetrackAndroid/0.7.0")
+                header(HttpHeaders.UserAgent, USER_AGENT)
                 parameter("query", barcode)
                 parameter("dataType", "Branded")
                 parameter("pageSize", 3)
@@ -140,7 +230,7 @@ class MultiDatabaseBarcodeClient @Inject constructor(
     private suspend fun fetchFromUpcItemDb(barcode: String): FoodItem? {
         val response = runCatching {
             httpClient.get("https://api.upcitemdb.com/prod/trial/lookup") {
-                header(HttpHeaders.UserAgent, "BouffetrackAndroid/0.7.0")
+                header(HttpHeaders.UserAgent, USER_AGENT)
                 parameter("upc", barcode)
             }
         }.getOrNull() ?: return null

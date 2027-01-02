@@ -129,8 +129,8 @@ class TodayViewModel @Inject constructor(
         actionFeedbackFlow
     ) { history, saved, feedback ->
         HistoryBundle(
-            recentDishes = history.take(6),
-            savedMeals = saved.take(8),
+            recentDishes = history.take(80),
+            savedMeals = saved.take(40),
             totalSavedMealsCount = saved.size,
             aiPhotoDishesCount = history.count { it.source == FoodSource.AI_PHOTO },
             feedback = feedback

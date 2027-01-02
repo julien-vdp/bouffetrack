@@ -90,7 +90,7 @@ fun PhotoAnalysisScreen(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val hasApiKey by viewModel.hasApiKey.collectAsStateWithLifecycle()
-    var selectedMealType by remember { mutableStateOf(initialMealType) }
+    var selectedMealType by remember(initialMealType) { mutableStateOf(initialMealType) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
@@ -136,7 +136,7 @@ fun PhotoAnalysisScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Photo de plat (IA)") },
+                title = { Text("Photo IA · ${selectedMealType.labelFr}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")

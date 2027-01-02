@@ -222,8 +222,12 @@ data class DishHistoryItem(
     val nutriScore: NutriScore,
     val novaGroup: NovaGroup,
     val timesLogged: Int,
-    val lastTimestampMillis: Long
+    val lastTimestampMillis: Long,
+    val lastMealType: MealType = MealType.LUNCH,
+    val mealTypeCounts: Map<MealType, Int> = emptyMap()
 ) {
+    fun countForMeal(mealType: MealType): Int = mealTypeCounts[mealType] ?: 0
+
     fun toMealEntry(
         date: String,
         mealType: MealType,
