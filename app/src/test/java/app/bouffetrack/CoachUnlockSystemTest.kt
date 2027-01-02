@@ -141,5 +141,70 @@ class CoachUnlockSystemTest {
         assertTrue(result.isUnlockedForDay(CoachRewardId.SHOWER))
         assertTrue(result.isUnlockedForDay(CoachRewardId.RUNNING_SWEAT))
         assertTrue(result.isUnlockedForDay(CoachRewardId.GYM_SHIRTLESS))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.POOL_SWIM))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.PULLUPS_PARK))
+    }
+
+    @Test
+    fun eliteChallengesUnlockBoxingAndHammamScenes() {
+        val goals = DailyGoals(caloriesKcal = 2000, proteinGrams = 120)
+        val entries = listOf(
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 1L,
+                mealType = MealType.BREAKFAST,
+                foodName = "Flocons d'avoine & fromage blanc",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 300.0,
+                caloriesKcal = 550.0,
+                proteinGrams = 35.0,
+                carbsGrams = 65.0,
+                fatGrams = 12.0,
+                fiberGrams = 10.0,
+                saltGrams = 0.6
+            ),
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 2L,
+                mealType = MealType.LUNCH,
+                foodName = "Saumon quinoa brocolis",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 420.0,
+                caloriesKcal = 720.0,
+                proteinGrams = 45.0,
+                carbsGrams = 68.0,
+                fatGrams = 22.0,
+                fiberGrams = 10.0,
+                saltGrams = 1.2
+            ),
+            MealEntry(
+                date = "2027-01-02",
+                timestampMillis = 3L,
+                mealType = MealType.DINNER,
+                foodName = "Poulet lentilles légumes",
+                source = FoodSource.CIQUAL,
+                quantityGrams = 400.0,
+                caloriesKcal = 630.0,
+                proteinGrams = 46.0,
+                carbsGrams = 60.0,
+                fatGrams = 14.0,
+                fiberGrams = 12.0,
+                saltGrams = 1.1
+            )
+        )
+        val summary = NutritionQualityCalculator.summarize("2027-01-02", entries, goals)
+        val result = CoachUnlockSystem.evaluate(
+            summary = summary,
+            goals = goals,
+            streak = StreakStats(currentStreakDays = 10, totalLoggedDays = 10),
+            healthMetrics = DailyHealthMetrics(date = "2027-01-02", steps = 10500L, activeCaloriesBurned = 450.0),
+            savedMealsCount = 2,
+            aiPhotoDishesCount = 3,
+            persistedUnlockedKeys = emptySet()
+        )
+        assertTrue(result.isUnlockedForDay(CoachRewardId.BOXING_RING))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.PULLUPS_PARK))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.POOL_SWIM))
+        assertTrue(result.isUnlockedForDay(CoachRewardId.HAMMAM_STEAM))
     }
 }

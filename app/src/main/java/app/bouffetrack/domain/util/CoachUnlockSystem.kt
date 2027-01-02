@@ -71,6 +71,42 @@ enum class CoachRewardId(
         teaserTauntFr = "Fibres au top (25 g+) + score 85/100 : soirée chill bien méritée.",
         hasArtworkReady = true,
         hasVideoClip = false
+    ),
+    POOL_SWIM(
+        storageKey = "POOL_SWIM",
+        titleFr = "Sortie de piscine (mouillé)",
+        badgeFr = "Piscine · Photo HD",
+        challengeShortFr = "Sel < 5 g sur ≥ 2 repas OU Fibres ≥ 20 g dans la journée",
+        teaserTauntFr = "Maîtrise ton sel (< 5 g) sur 2 repas ou tape 20 g de fibres et je sors de la piscine pour toi.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    BOXING_RING(
+        storageKey = "BOXING_RING",
+        titleFr = "Combat au sac (boxe)",
+        badgeFr = "Boxe · Photo HD",
+        challengeShortFr = "3+ repas pile dans la zone calories (85%–105%) OU série de 7 jours",
+        teaserTauntFr = "Cale 3 repas pile dans ta zone calories (85%–105%) ou enchaîne 7 jours et je t'attends au sac de frappe.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    PULLUPS_PARK(
+        storageKey = "PULLUPS_PARK",
+        titleFr = "Street workout (tractions)",
+        badgeFr = "Tractions · Photo HD",
+        challengeShortFr = "Protéines ≥ 100% de ton objectif OU ≥ 10 000 pas / 400 kcal actives",
+        teaserTauntFr = "Claque 100% de tes protéines ou 10 000 pas aujourd'hui et je te montre comment on bosse à la barre.",
+        hasArtworkReady = true,
+        hasVideoClip = false
+    ),
+    HAMMAM_STEAM(
+        storageKey = "HAMMAM_STEAM",
+        titleFr = "Hammam & vapeur",
+        badgeFr = "Hammam · Photo HD",
+        challengeShortFr = "Score nutrition ≥ 90/100 dans la journée OU série de 10 jours",
+        teaserTauntFr = "Journée d'élite (score ≥ 90/100) ou 10 jours d'affilée : tu gagnes ta place au hammam avec moi.",
+        hasArtworkReady = true,
+        hasVideoClip = false
     )
 }
 
@@ -208,6 +244,70 @@ object CoachUnlockSystem {
                         ((fiberRatio + scoreRatio) / 2f).coerceIn(0f, 1f),
                         "Fibres ${summary.totalFiber.roundToInt()}/25g · Score ${if (hasEntries) summary.qualityScore else 0}/85"
                     )
+                }
+
+                CoachRewardId.POOL_SWIM -> {
+                    val lowSaltMet = distinctMealsLogged >= 2 && summary.totalSalt < 5.0
+                    val fiberRatio = (summary.totalFiber / 20.0).toFloat().coerceIn(0f, 1f)
+                    val saltMealsRatio = if (summary.totalSalt < 5.0) (distinctMealsLogged / 2f).coerceIn(0f, 1f) else 0f
+                    val met = lowSaltMet || summary.totalFiber >= 20.0
+                    val text = if (saltMealsRatio >= fiberRatio && hasEntries) {
+                        "Sel ${"%.1f".format(summary.totalSalt)}g (<5g) · $distinctMealsLogged/2 repas"
+                    } else {
+                        "Fibres : ${summary.totalFiber.roundToInt()} / 20 g"
+                    }
+                    Triple(met, maxOf(saltMealsRatio, fiberRatio), text)
+                }
+
+                CoachRewardId.BOXING_RING -> {
+                    val minKcal = goals.caloriesKcal * 0.85
+                    val maxKcal = goals.caloriesKcal * 1.05
+                    val inZone = hasEntries && summary.totalCalories in minKcal..maxKcal
+                    val zoneMet = distinctMealsLogged >= 3 && inZone
+                    val streakRatio = (streak.currentStreakDays / 7f).coerceIn(0f, 1f)
+                    val mealsRatio = if (summary.totalCalories <= maxKcal) {
+                        (distinctMealsLogged / 3f).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val met = zoneMet || streak.currentStreakDays >= 7
+                    val text = if (streakRatio > mealsRatio && streak.currentStreakDays >= 2) {
+                        "Série en cours : ${streak.currentStreakDays} / 7 jours"
+                    } else {
+                        "Zone kcal (${minKcal.roundToInt()}–${maxKcal.roundToInt()}) · $distinctMealsLogged/3 repas"
+                    }
+                    Triple(met, if (met) 1f else maxOf(streakRatio, mealsRatio * 0.85f), text)
+                }
+
+                CoachRewardId.PULLUPS_PARK -> {
+                    val fullProtGoal = goals.proteinGrams.toDouble().coerceAtLeast(60.0)
+                    val protRatio = (summary.totalProtein / fullProtGoal).toFloat().coerceIn(0f, 1f)
+                    val stepsRatio = (steps / 10000f).coerceIn(0f, 1f)
+                    val burnRatio = (activeBurned / 400.0).toFloat().coerceIn(0f, 1f)
+                    val met = summary.totalProtein >= fullProtGoal || steps >= 10000L || activeBurned >= 400.0
+                    val text = when {
+                        protRatio >= stepsRatio && protRatio >= burnRatio && hasEntries ->
+                            "Protéines : ${summary.totalProtein.roundToInt()} / ${fullProtGoal.roundToInt()} g"
+                        stepsRatio >= burnRatio && steps > 0L ->
+                            "Activité : $steps / 10 000 pas"
+                        activeBurned > 0.0 ->
+                            "Actives : ${activeBurned.roundToInt()} / 400 kcal"
+                        else ->
+                            "Protéines : 0 / ${fullProtGoal.roundToInt()} g"
+                    }
+                    Triple(met, maxOf(protRatio, stepsRatio, burnRatio), text)
+                }
+
+                CoachRewardId.HAMMAM_STEAM -> {
+                    val scoreRatio = if (hasEntries) (summary.qualityScore / 90f).coerceIn(0f, 1f) else 0f
+                    val streakRatio = (streak.currentStreakDays / 10f).coerceIn(0f, 1f)
+                    val met = (hasEntries && summary.qualityScore >= 90) || streak.currentStreakDays >= 10
+                    val text = if (streakRatio > scoreRatio && streak.currentStreakDays >= 2) {
+                        "Série en cours : ${streak.currentStreakDays} / 10 jours"
+                    } else {
+                        "Score nutrition : ${if (hasEntries) summary.qualityScore else 0} / 90"
+                    }
+                    Triple(met, maxOf(scoreRatio, streakRatio), text)
                 }
             }
 

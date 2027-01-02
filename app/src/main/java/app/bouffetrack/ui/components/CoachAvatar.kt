@@ -127,6 +127,34 @@ enum class CoachScene(
         moodTag = "Bonus Récup",
         rewardId = CoachRewardId.RECOVERY_NIGHT,
         rewardQuoteFr = "Fibres et score nutrition au sommet aujourd'hui. Pose-toi tranquille, tu l'as largement mérité."
+    ),
+    POOL(
+        drawableRes = R.drawable.img_coach_karim_pool,
+        labelFr = "Sortie piscine",
+        moodTag = "Bonus Piscine",
+        rewardId = CoachRewardId.POOL_SWIM,
+        rewardQuoteFr = "Sel maîtrisé et fibres propres : ta tension et ta récup disent merci. Tu viens faire quelques longueurs avec moi ?"
+    ),
+    BOXING(
+        drawableRes = R.drawable.img_coach_karim_boxing,
+        labelFr = "Combat au sac",
+        moodTag = "Bonus Boxe",
+        rewardId = CoachRewardId.BOXING_RING,
+        rewardQuoteFr = "Calories tenues au millimètre ! Garde cette discipline et on va taper dans le sac ensemble, sans lâcher la garde."
+    ),
+    PULLUPS(
+        drawableRes = R.drawable.img_coach_karim_pullups,
+        labelFr = "Street workout",
+        moodTag = "Bonus Tractions",
+        rewardId = CoachRewardId.PULLUPS_PARK,
+        rewardQuoteFr = "100% protéines ou 10 000 pas dans les jambes : voilà le genre d'effort qui dessine les abdos. À ton tour à la barre."
+    ),
+    HAMMAM(
+        drawableRes = R.drawable.img_coach_karim_hammam,
+        labelFr = "Hammam vapeur",
+        moodTag = "Bonus Élite",
+        rewardId = CoachRewardId.HAMMAM_STEAM,
+        rewardQuoteFr = "Score d'élite validé. Viens décompresser dans la vapeur — quand tu bosses aussi proprement, je sais récompenser."
     );
 
     companion object {
